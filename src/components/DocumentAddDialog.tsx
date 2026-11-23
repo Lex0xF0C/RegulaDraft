@@ -726,14 +726,27 @@ export function DocumentAddDialog({
                         <CheckCircle2 className="w-4 h-4 text-valid" />
                         <span>Akoma Ntoso XML 解析・検証プレビュー: {aknPendingImport.doc.meta.title}</span>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-[11px]">
-                        {aknPendingImport.report.sourceFormat === 'akn_3_1'
-                          ? 'AKN 3.1 (Core v2.0)'
-                          : 'AKN 3.0 (Core v1.0)'}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-[11px]">
+                          {aknPendingImport.report.sourceFormat === 'akn_3_1'
+                            ? 'AKN 3.1 (Core v2.0)'
+                            : 'AKN 3.0 (Core v1.0)'}
+                        </span>
+                        {aknPendingImport.report.detectedVersionAttr && (
+                          <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-[11px] text-muted">
+                            version=&quot;{aknPendingImport.report.detectedVersionAttr}&quot;
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {aknPendingImport.report.detectedNamespaceUri && (
+                      <div className="text-[11px] text-muted font-mono bg-background border border-border rounded px-2 py-1 break-all">
+                        検出名前空間: {aknPendingImport.report.detectedNamespaceUri}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                       <div className="p-2 rounded bg-background border border-border">
                         <div className="text-[10px] text-muted">取込条文数</div>
                         <div className="text-sm font-semibold tabular-nums">
@@ -753,10 +766,22 @@ export function DocumentAddDialog({
                         </div>
                       </div>
                       <div className="p-2 rounded bg-background border border-border">
+                        <div className="text-[10px] text-muted">インライン保持</div>
+                        <div className="text-sm font-semibold tabular-nums">
+                          {aknPendingImport.report.preservedInlineCount ?? 0}箇所
+                        </div>
+                      </div>
+                      <div className="p-2 rounded bg-background border border-border">
                         <div className="text-[10px] text-muted">未対応XML保持</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.preservedFragmentsCount}断片
                         </div>
+                        {aknPendingImport.report.preservedFragmentsCount > 0 && (
+                          <div className="text-[10px] text-muted tabular-nums">
+                            復元 {aknPendingImport.report.restorableFragmentsCount ?? 0} / 退避{' '}
+                            {aknPendingImport.report.metadataFallbackFragmentsCount ?? 0}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -774,10 +799,17 @@ export function DocumentAddDialog({
                       </div>
                     )}
 
-                    <p className="text-[11px] text-muted">
-                      編集対象外の標準要素・外部名前空間要素は破棄せず、再出力時に復元できるよう{' '}
-                      <code>preservedXmlFragments</code> へ退避保持します（公式 XSD 照合は未実施、内蔵規則による構造確認済み）。
-                    </p>
+                    <div className="space-y-1 text-[11px] text-muted">
+                      <p>
+                        <code>&lt;conclusions&gt;</code> や <code>&lt;body&gt;</code> 内の未対応構造は元位置復元候補として、それ以外は{' '}
+                        <code>&lt;proprietary&gt;</code> 配下へ退避保持します（公式 XSD 照合は未実施、内蔵規則による抜粋検査のみ実施）。
+                      </p>
+                      {(aknPendingImport.report.preservedInlineCount ?? 0) > 0 && (
+                        <p className="text-foreground/80">
+                          ※ インラインタグを保持した項・号は、本文テキストを編集しない限り元のタグ・属性をそのまま再出力します（本文を書き換えた場合は定義語自動マークアップへ切り替わります）。
+                        </p>
+                      )}
+                    </div>
 
                     <div className="flex justify-end gap-2 pt-1">
                       <Button size="sm" tone="quiet" onClick={() => setAknPendingImport(null)}>

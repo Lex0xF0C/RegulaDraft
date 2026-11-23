@@ -10,6 +10,7 @@ import {
   type DocumentKind,
   type DocumentLifecycleStatus,
   type EraType,
+  type InlineXmlNode,
   type ItemNode,
   type LawType,
   type LegalDocument,
@@ -21,7 +22,14 @@ import {
   type XmlImportReport,
 } from '../types/legal';
 import { STYLE_PRESETS } from './numbering';
-import { AKN_NAMESPACE_30, validateAkomaNtosoDetailed } from './xmlAkomaNtoso';
+import {
+  AKN_NAMESPACE_30,
+  AKN_NAMESPACE_31_DRAFT,
+  REGULADRAFT_NS_30,
+  REGULADRAFT_NS_31,
+  normalizeAknVersion,
+  validateAkomaNtosoDetailed,
+} from './xmlAkomaNtoso';
 
 function makeId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
@@ -58,29 +66,6 @@ const KNOWN_META_TAGS = new Set([
   'proprietary',
 ]);
 
-const KNOWN_INLINE_SAFE_TAGS = new Set([
-  'role',
-  'term',
-  'organization',
-  'entity',
-  'concept',
-  'span',
-  'b',
-  'i',
-  'u',
-]);
-
-const BUILTIN_REF_IDS = new Set([
-  'reguladraft',
-  'author',
-  'ro_1',
-  'lexSecurityFramework',
-  'companyRegulations',
-  'definition',
-  'delegation',
-  'penalty',
-]);
-
 function serializeElementXml(el: Element): string {
   try {
     return new XMLSerializer().serializeToString(el);
@@ -89,12 +74,46 @@ function serializeElementXml(el: Element): string {
   }
 }
 
-function getDirectChildrenByLocalName(parent: Element, localName: string): Element[] {
-  return Array.from(parent.children).filter((c) => c.localName === localName);
+function getDirectChildrenByAknName(parent: Element, localName: string, aknNs: string): Element[] {
+  return Array.from(parent.children).filter(
+    (c) => c.namespaceURI === aknNs && c.localName === localName
+  );
 }
 
-function getFirstDirectChild(parent: Element, localName: string): Element | undefined {
-  return Array.from(parent.children).find((c) => c.localName === localName);
+function getFirstDirectAknChild(
+  parent: Element,
+  localName: string,
+  aknNs: string
+): Element | undefined {
+  return Array.from(parent.children).find(
+    (c) => c.namespaceURI === aknNs && c.localName === localName
+  );
+}
+
+function findFirstDescendantAkn(
+  parent: Element,
+  localName: string,
+  aknNs: string
+): Element | undefined {
+  const stack = Array.from(parent.children);
+  while (stack.length > 0) {
+    const cur = stack.shift()!;
+    if (cur.namespaceURI === aknNs && cur.localName === localName) {
+      return cur;
+    }
+    stack.unshift(...Array.from(cur.children));
+  }
+  return undefined;
+}
+
+function classifyFragmentReason(
+  el: Element,
+  effectiveAknNs: string
+): PreservedXmlFragment['reason'] {
+  if (el.namespaceURI !== effectiveAknNs) {
+    return 'external_namespace';
+  }
+  return 'unsupported_standard_element';
 }
 
 function stripOuterParens(text: string): string {
@@ -135,90 +154,135 @@ function parseBranchFromEid(eid: string | null, marker: 'art_' | 'item_' | Conta
   return { isBranch: false };
 }
 
-function extractInlineTextAndPreserveUnknown(
-  containerEl: Element | undefined,
-  parentEid: string | undefined,
-  preserved: PreservedXmlFragment[],
-  warnings: string[]
-): string {
-  if (!containerEl) return '';
-  for (const child of Array.from(containerEl.children)) {
-    if (!KNOWN_INLINE_SAFE_TAGS.has(child.localName)) {
-      const isExternalNs =
-        Boolean(child.namespaceURI) &&
-        child.namespaceURI !== AKN_NAMESPACE_30 &&
-        !child.namespaceURI?.endsWith('/ns/akn/3.1');
-      preserved.push({
-        id: makeId('frag'),
-        context: 'paragraph',
-        parentEid,
-        tagName: child.tagName,
-        namespaceUri: child.namespaceURI || undefined,
-        reason: isExternalNs ? 'external_namespace' : 'unsupported_standard_element',
-        rawXml: serializeElementXml(child),
+function convertDomChildrenToInlineNodes(
+  parent: Element,
+  effectiveAknNs: string
+): { nodes: InlineXmlNode[]; hasElement: boolean } {
+  const nodes: InlineXmlNode[] = [];
+  let hasElement = false;
+
+  for (const child of Array.from(parent.childNodes)) {
+    if (child.nodeType === 3 || child.nodeType === 4) {
+      // Text or CDATA node
+      const raw = child.nodeValue ?? '';
+      const normalized = raw.replace(/\s*\n\s*/g, '');
+      if (normalized.length > 0) {
+        nodes.push({ kind: 'text', text: normalized });
+      }
+      continue;
+    }
+
+    if (child.nodeType === 1) {
+      const el = child as Element;
+      hasElement = true;
+      const attributes: Record<string, string> = {};
+      for (const attr of Array.from(el.attributes)) {
+        if (attr.name === 'xmlns' && el.namespaceURI === effectiveAknNs) {
+          continue;
+        }
+        attributes[attr.name] = attr.value;
+      }
+      const nested = convertDomChildrenToInlineNodes(el, effectiveAknNs);
+      nodes.push({
+        kind: 'element',
+        tagName: el.tagName,
+        localName: el.localName,
+        namespaceUri: el.namespaceURI || undefined,
+        attributes: Object.keys(attributes).length > 0 ? attributes : undefined,
+        children: nested.nodes,
       });
-      warnings.push(
-        `インライン要素 <${child.tagName}>（${parentEid || '本文'}）はプレーンテキスト化しつつ XML 断片として保持しました。`
-      );
     }
   }
-  return (containerEl.textContent ?? '').replace(/\s*\n\s*/g, '').trim();
+
+  return { nodes, hasElement };
+}
+
+function extractInlineTextAndNodes(
+  containerEl: Element | undefined,
+  effectiveAknNs: string
+): {
+  text: string;
+  inlineNodes?: InlineXmlNode[];
+  inlineSnapshotText?: string;
+  hasInlineElements: boolean;
+} {
+  if (!containerEl) {
+    return { text: '', hasInlineElements: false };
+  }
+  const { nodes, hasElement } = convertDomChildrenToInlineNodes(containerEl, effectiveAknNs);
+  const plainText = (containerEl.textContent ?? '').replace(/\s*\n\s*/g, '').trim();
+
+  if (!hasElement || nodes.length === 0) {
+    return { text: plainText, hasInlineElements: false };
+  }
+
+  return {
+    text: plainText,
+    inlineNodes: nodes,
+    inlineSnapshotText: plainText,
+    hasInlineElements: true,
+  };
 }
 
 function parseBlockListItems(
   listEl: Element,
-  preserved: PreservedXmlFragment[],
+  aknNs: string,
+  stats: { preservedInlineCount: number },
   warnings: string[]
 ): ItemNode[] {
-  const itemEls = getDirectChildrenByLocalName(listEl, 'item');
+  const itemEls = getDirectChildrenByAknName(listEl, 'item', aknNs);
   return itemEls.map((itemEl) => {
     const itemEid = itemEl.getAttribute('eId');
     const isDeleted = itemEl.getAttribute('status') === 'removed';
     const branchInfo = parseBranchFromEid(itemEid, 'item_');
 
-    let content = '';
-    const directP = getFirstDirectChild(itemEl, 'p');
-    const directContent = getFirstDirectChild(itemEl, 'content');
+    let extracted: ReturnType<typeof extractInlineTextAndNodes> = {
+      text: '',
+      hasInlineElements: false,
+    };
+
+    const directP = getFirstDirectAknChild(itemEl, 'p', aknNs);
+    const directContent = getFirstDirectAknChild(itemEl, 'content', aknNs);
     if (directP) {
-      content = extractInlineTextAndPreserveUnknown(
-        directP,
-        itemEid || undefined,
-        preserved,
-        warnings
-      );
+      extracted = extractInlineTextAndNodes(directP, aknNs);
     } else if (directContent) {
-      const innerP = getFirstDirectChild(directContent, 'p');
-      content = extractInlineTextAndPreserveUnknown(
-        innerP || directContent,
-        itemEid || undefined,
-        preserved,
-        warnings
-      );
+      const innerP = getFirstDirectAknChild(directContent, 'p', aknNs);
+      extracted = extractInlineTextAndNodes(innerP || directContent, aknNs);
     } else {
       const cloneTexts: string[] = [];
       for (const child of Array.from(itemEl.children)) {
-        if (child.localName !== 'num' && child.localName !== 'blockList' && child.localName !== 'list') {
+        const isSkippedAkn =
+          child.namespaceURI === aknNs &&
+          (child.localName === 'num' || child.localName === 'blockList' || child.localName === 'list');
+        if (!isSkippedAkn) {
           cloneTexts.push((child.textContent ?? '').trim());
         }
       }
-      content = cloneTexts.join('');
+      extracted = { text: cloneTexts.join(''), hasInlineElements: false };
+    }
+
+    if (!isDeleted && extracted.hasInlineElements) {
+      stats.preservedInlineCount += 1;
     }
 
     const nestedBlockList =
-      getFirstDirectChild(itemEl, 'blockList') || getFirstDirectChild(itemEl, 'list');
-    if (getFirstDirectChild(itemEl, 'list')) {
+      getFirstDirectAknChild(itemEl, 'blockList', aknNs) ||
+      getFirstDirectAknChild(itemEl, 'list', aknNs);
+    if (getFirstDirectAknChild(itemEl, 'list', aknNs)) {
       warnings.push(
         `箇条書き要素 <list>（${itemEid || 'item'}）を検出し、<blockList> 互換として読み込みました。`
       );
     }
 
     const children = nestedBlockList
-      ? parseBlockListItems(nestedBlockList, preserved, warnings)
+      ? parseBlockListItems(nestedBlockList, aknNs, stats, warnings)
       : [];
 
     return {
       id: makeId('item'),
-      content: isDeleted ? '' : content,
+      content: isDeleted ? '' : extracted.text,
+      inlineNodes: !isDeleted ? extracted.inlineNodes : undefined,
+      inlineSnapshotText: !isDeleted ? extracted.inlineSnapshotText : undefined,
       isBranch: branchInfo.isBranch || undefined,
       manualBranch: branchInfo.manualBranch,
       isDeleted: isDeleted || undefined,
@@ -229,72 +293,87 @@ function parseBlockListItems(
 
 function parseParagraphElement(
   paraEl: Element,
+  aknNs: string,
   preserved: PreservedXmlFragment[],
+  stats: { preservedInlineCount: number },
   warnings: string[]
 ): ParagraphNode {
   const paraEid = paraEl.getAttribute('eId') || undefined;
   const isDeleted = paraEl.getAttribute('status') === 'removed';
-  const contentEl = getFirstDirectChild(paraEl, 'content');
+  const contentEl = getFirstDirectAknChild(paraEl, 'content', aknNs);
 
-  let content = '';
+  let extracted: ReturnType<typeof extractInlineTextAndNodes> = {
+    text: '',
+    hasInlineElements: false,
+  };
   let items: ItemNode[] = [];
 
   if (contentEl) {
-    const blockListEl = getFirstDirectChild(contentEl, 'blockList');
-    const legacyListEl = getFirstDirectChild(contentEl, 'list');
+    const blockListEl = getFirstDirectAknChild(contentEl, 'blockList', aknNs);
+    const legacyListEl = getFirstDirectAknChild(contentEl, 'list', aknNs);
     if (blockListEl) {
-      const introEl = getFirstDirectChild(blockListEl, 'listIntroduction');
-      content = extractInlineTextAndPreserveUnknown(introEl, paraEid, preserved, warnings);
-      items = parseBlockListItems(blockListEl, preserved, warnings);
+      const introEl = getFirstDirectAknChild(blockListEl, 'listIntroduction', aknNs);
+      extracted = extractInlineTextAndNodes(introEl, aknNs);
+      items = parseBlockListItems(blockListEl, aknNs, stats, warnings);
     } else if (legacyListEl) {
       warnings.push(
         `<content> 直下の非推奨 <list> 要素（${paraEid || 'paragraph'}）を <blockList> 互換として取り込みました。`
       );
-      const introEl = getFirstDirectChild(legacyListEl, 'intro') || getFirstDirectChild(legacyListEl, 'listIntroduction');
-      content = extractInlineTextAndPreserveUnknown(introEl, paraEid, preserved, warnings);
-      items = parseBlockListItems(legacyListEl, preserved, warnings);
+      const introEl =
+        getFirstDirectAknChild(legacyListEl, 'intro', aknNs) ||
+        getFirstDirectAknChild(legacyListEl, 'listIntroduction', aknNs);
+      extracted = extractInlineTextAndNodes(introEl, aknNs);
+      items = parseBlockListItems(legacyListEl, aknNs, stats, warnings);
     } else {
-      const pEl = getFirstDirectChild(contentEl, 'p');
-      content = extractInlineTextAndPreserveUnknown(
-        pEl || contentEl,
-        paraEid,
-        preserved,
-        warnings
-      );
+      const pEl = getFirstDirectAknChild(contentEl, 'p', aknNs);
+      extracted = extractInlineTextAndNodes(pEl || contentEl, aknNs);
     }
   } else {
-    const introEl = getFirstDirectChild(paraEl, 'intro');
-    const directList = getFirstDirectChild(paraEl, 'list') || getFirstDirectChild(paraEl, 'blockList');
+    const introEl = getFirstDirectAknChild(paraEl, 'intro', aknNs);
+    const directList =
+      getFirstDirectAknChild(paraEl, 'list', aknNs) ||
+      getFirstDirectAknChild(paraEl, 'blockList', aknNs);
     if (directList) {
-      const introP = introEl ? getFirstDirectChild(introEl, 'p') || introEl : undefined;
-      content = extractInlineTextAndPreserveUnknown(introP, paraEid, preserved, warnings);
-      items = parseBlockListItems(directList, preserved, warnings);
+      const introP = introEl ? getFirstDirectAknChild(introEl, 'p', aknNs) || introEl : undefined;
+      extracted = extractInlineTextAndNodes(introP, aknNs);
+      items = parseBlockListItems(directList, aknNs, stats, warnings);
     } else {
-      const directP = getFirstDirectChild(paraEl, 'p');
-      content = extractInlineTextAndPreserveUnknown(directP, paraEid, preserved, warnings);
+      const directP = getFirstDirectAknChild(paraEl, 'p', aknNs);
+      extracted = extractInlineTextAndNodes(directP, aknNs);
     }
   }
 
   for (const child of Array.from(paraEl.children)) {
-    if (!['num', 'heading', 'content', 'intro', 'list', 'blockList', 'p'].includes(child.localName)) {
+    const isKnownAkn =
+      child.namespaceURI === aknNs &&
+      ['num', 'heading', 'content', 'intro', 'list', 'blockList', 'p'].includes(child.localName);
+    if (!isKnownAkn) {
       preserved.push({
         id: makeId('frag'),
         context: 'paragraph',
         parentEid: paraEid,
+        preservationScope: 'metadata_fallback',
         tagName: child.tagName,
         namespaceUri: child.namespaceURI || undefined,
-        reason:
-          child.namespaceURI && child.namespaceURI !== AKN_NAMESPACE_30
-            ? 'external_namespace'
-            : 'unsupported_standard_element',
+        reason: classifyFragmentReason(child, aknNs),
         rawXml: serializeElementXml(child),
       });
+      warnings.push(
+        `項内の未対応ブロック要素 <${child.tagName}>（${paraEid || 'paragraph'}）をメタデータ領域へ退避保持しました。`
+      );
     }
+  }
+
+  const isEffectiveDeleted = isDeleted && extracted.text === '削除';
+  if (!isEffectiveDeleted && extracted.hasInlineElements) {
+    stats.preservedInlineCount += 1;
   }
 
   return {
     id: makeId('para'),
-    content: isDeleted && content === '削除' ? '' : content,
+    content: isEffectiveDeleted ? '' : extracted.text,
+    inlineNodes: !isEffectiveDeleted ? extracted.inlineNodes : undefined,
+    inlineSnapshotText: !isEffectiveDeleted ? extracted.inlineSnapshotText : undefined,
     isDeleted: isDeleted || undefined,
     items,
   };
@@ -311,44 +390,45 @@ function parseSemanticRoleFromAttr(refersTo: string | null): ArticleSemanticRole
 
 function parseArticleElement(
   artEl: Element,
+  aknNs: string,
   preserved: PreservedXmlFragment[],
+  stats: { preservedInlineCount: number },
   warnings: string[],
-  eidToArtId: Map<string, string>
+  eidToNodeId: Map<string, string>
 ): ArticleNode {
   const artEid = artEl.getAttribute('eId');
   const artId = makeId('art');
   if (artEid) {
-    eidToArtId.set(artEid, artId);
+    eidToNodeId.set(artEid, artId);
   }
 
-  const headingEl = getFirstDirectChild(artEl, 'heading');
+  const headingEl = getFirstDirectAknChild(artEl, 'heading', aknNs);
   const caption = headingEl ? stripOuterParens(headingEl.textContent ?? '') : '';
   const isDeleted = artEl.getAttribute('status') === 'removed';
   const semanticRole = parseSemanticRoleFromAttr(artEl.getAttribute('refersTo'));
   const branchInfo = parseBranchFromEid(artEid, 'art_');
 
-  const paraEls = getDirectChildrenByLocalName(artEl, 'paragraph');
+  const paraEls = getDirectChildrenByAknName(artEl, 'paragraph', aknNs);
   const paragraphs =
     paraEls.length > 0
-      ? paraEls.map((pEl) => parseParagraphElement(pEl, preserved, warnings))
+      ? paraEls.map((pEl) => parseParagraphElement(pEl, aknNs, preserved, stats, warnings))
       : [{ id: makeId('para'), content: '', items: [] }];
 
   for (const child of Array.from(artEl.children)) {
-    if (!KNOWN_ARTICLE_CHILD_TAGS.has(child.localName)) {
+    const isKnown = child.namespaceURI === aknNs && KNOWN_ARTICLE_CHILD_TAGS.has(child.localName);
+    if (!isKnown) {
       preserved.push({
         id: makeId('frag'),
         context: 'article',
         parentEid: artEid || undefined,
+        preservationScope: 'metadata_fallback',
         tagName: child.tagName,
         namespaceUri: child.namespaceURI || undefined,
-        reason:
-          child.namespaceURI && child.namespaceURI !== AKN_NAMESPACE_30
-            ? 'external_namespace'
-            : 'unsupported_standard_element',
+        reason: classifyFragmentReason(child, aknNs),
         rawXml: serializeElementXml(child),
       });
       warnings.push(
-        `条文内の未対応要素 <${child.tagName}>（${artEid || caption || 'article'}）をメタデータ領域に保持しました。`
+        `条文内の未対応要素 <${child.tagName}>（${artEid || caption || 'article'}）をメタデータ領域へ退避保持しました。`
       );
     }
   }
@@ -371,36 +451,45 @@ function stripLeadingContainerNum(title: string): string {
     .trim();
 }
 
-function parseTableElement(tableEl: Element, title: string, fallbackIdx: number): AppendixTable {
+function parseTableElement(
+  tableEl: Element,
+  aknNs: string,
+  title: string,
+  fallbackIdx: number
+): AppendixTable {
   const headers: string[] = [];
   const rows: string[][] = [];
 
-  const theadEl = getFirstDirectChild(tableEl, 'thead');
+  const theadEl = getFirstDirectAknChild(tableEl, 'thead', aknNs);
   if (theadEl) {
-    const tr = getFirstDirectChild(theadEl, 'tr');
+    const tr = getFirstDirectAknChild(theadEl, 'tr', aknNs);
     if (tr) {
       for (const cell of Array.from(tr.children)) {
-        if (cell.localName === 'th' || cell.localName === 'td') {
+        if (cell.namespaceURI === aknNs && (cell.localName === 'th' || cell.localName === 'td')) {
           headers.push((cell.textContent ?? '').trim());
         }
       }
     }
   }
 
-  const tbodyEl = getFirstDirectChild(tableEl, 'tbody');
+  const tbodyEl = getFirstDirectAknChild(tableEl, 'tbody', aknNs);
   const rowContainers = tbodyEl
-    ? getDirectChildrenByLocalName(tbodyEl, 'tr')
-    : getDirectChildrenByLocalName(tableEl, 'tr');
+    ? getDirectChildrenByAknName(tbodyEl, 'tr', aknNs)
+    : getDirectChildrenByAknName(tableEl, 'tr', aknNs);
 
   for (const tr of rowContainers) {
-    const thCells = Array.from(tr.children).filter((c) => c.localName === 'th');
-    const tdCells = Array.from(tr.children).filter((c) => c.localName === 'td');
+    const thCells = Array.from(tr.children).filter(
+      (c) => c.namespaceURI === aknNs && c.localName === 'th'
+    );
+    const tdCells = Array.from(tr.children).filter(
+      (c) => c.namespaceURI === aknNs && c.localName === 'td'
+    );
     if (headers.length === 0 && thCells.length > 0 && tdCells.length === 0) {
       thCells.forEach((th) => headers.push((th.textContent ?? '').trim()));
       continue;
     }
     const rowCells = Array.from(tr.children)
-      .filter((c) => c.localName === 'td' || c.localName === 'th')
+      .filter((c) => c.namespaceURI === aknNs && (c.localName === 'td' || c.localName === 'th'))
       .map((c) => (c.textContent ?? '').trim());
     if (rowCells.length > 0) {
       rows.push(rowCells);
@@ -443,7 +532,9 @@ export function isAkomaNtosoXml(xmlText: string): boolean {
 
 /**
  * Import an Akoma Ntoso 3.0 / 3.1 XML string into a RegulaDraft LegalDocument.
- * Preserves unrecognized or external-namespace elements inside `doc.preservedXmlFragments`.
+ * Enforces strict namespace & version validation (Option B compatibility for ns/akn/3.1),
+ * preserves inline markup directly on paragraphs/items without duplicate fragment storage,
+ * and tracks restorable body/conclusions fragments vs metadata fallbacks.
  */
 export function parseAkomaNtosoXmlToDocument(xmlText: string): {
   doc: LegalDocument;
@@ -470,61 +561,95 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
     );
   }
 
+  const rootNs = rootEl.namespaceURI;
+  if (rootNs !== AKN_NAMESPACE_30 && rootNs !== AKN_NAMESPACE_31_DRAFT) {
+    throw new Error(
+      `ルート要素 <akomaNtoso> の名前空間が Akoma Ntoso 3.0/3.1 ではありません（検出値: ${rootNs ?? '名前空間なし'}）。正しい OASIS Akoma Ntoso XML か確認してください。`
+    );
+  }
+  const effectiveAknNs = rootNs;
+
   const warnings: string[] = [];
+  if (effectiveAknNs === AKN_NAMESPACE_31_DRAFT) {
+    warnings.push(
+      `仕様書 Conformance 条項記載の名前空間（${AKN_NAMESPACE_31_DRAFT}）を 3.1 プロファイル互換として読み込みました。AGENTS.md §5.3 に基づき、再出力時の名前空間は ${AKN_NAMESPACE_30} となります。`
+    );
+  }
+
+  const verAttrRaw = rootEl.getAttribute('version');
+  let targetVersion: AkomaNtosoVersion;
+  if (verAttrRaw !== null && verAttrRaw.trim() !== '') {
+    const parsedVer = normalizeAknVersion(verAttrRaw.trim());
+    if (!parsedVer) {
+      throw new Error(
+        `ルート要素 <akomaNtoso> の version 属性値 "${verAttrRaw}" は非対応です（許容値: "3.0" / "3.1"）。`
+      );
+    }
+    targetVersion = parsedVer;
+  } else {
+    targetVersion = effectiveAknNs === AKN_NAMESPACE_31_DRAFT ? '3.1' : '3.0';
+  }
+
   const preserved: PreservedXmlFragment[] = [];
-
-  const verAttr = rootEl.getAttribute('version') || undefined;
-  const targetVersion: AkomaNtosoVersion = verAttr === '3.1' ? '3.1' : verAttr ? '3.0' : '3.0';
-
   const rootChildren = Array.from(rootEl.children);
   const docTypeEl = rootChildren[0];
   if (!docTypeEl) {
     throw new Error('<akomaNtoso> 内に文書要素（<act>, <doc> 等）が見つかりません。');
+  }
+  if (docTypeEl.namespaceURI !== effectiveAknNs) {
+    throw new Error(
+      `文書型要素 <${docTypeEl.tagName}> の名前空間（${docTypeEl.namespaceURI ?? 'なし'}）がルート名前空間（${effectiveAknNs}）と一致しません。`
+    );
   }
   if (docTypeEl.localName !== 'act') {
     warnings.push(
       `文書型要素 <${docTypeEl.localName}> を汎用規程文書として取り込みました（出力時は <act> となります）。`
     );
   }
+
   for (let i = 1; i < rootChildren.length; i += 1) {
     const extra = rootChildren[i];
     preserved.push({
       id: makeId('frag'),
       context: 'other',
+      preservationScope: 'metadata_fallback',
       tagName: extra.tagName,
       namespaceUri: extra.namespaceURI || undefined,
-      reason: 'unsupported_standard_element',
+      reason: classifyFragmentReason(extra, effectiveAknNs),
       rawXml: serializeElementXml(extra),
     });
-    warnings.push(`ルート直下の要素 <${extra.tagName}> をメタデータ領域に保持しました。`);
+    warnings.push(`ルート直下の要素 <${extra.tagName}> をメタデータ領域へ退避保持しました。`);
   }
 
-  const metaEl = getFirstDirectChild(docTypeEl, 'meta');
-  const prefaceEl = getFirstDirectChild(docTypeEl, 'preface');
-  const preambleEl = getFirstDirectChild(docTypeEl, 'preamble');
+  const metaEl = getFirstDirectAknChild(docTypeEl, 'meta', effectiveAknNs);
+  const prefaceEl = getFirstDirectAknChild(docTypeEl, 'preface', effectiveAknNs);
+  const preambleEl = getFirstDirectAknChild(docTypeEl, 'preamble', effectiveAknNs);
   const bodyEl =
-    getFirstDirectChild(docTypeEl, 'body') || getFirstDirectChild(docTypeEl, 'mainBody');
-  const attachmentsEl = getFirstDirectChild(docTypeEl, 'attachments');
+    getFirstDirectAknChild(docTypeEl, 'body', effectiveAknNs) ||
+    getFirstDirectAknChild(docTypeEl, 'mainBody', effectiveAknNs);
+  const attachmentsEl = getFirstDirectAknChild(docTypeEl, 'attachments', effectiveAknNs);
 
-  // Preserve unrecognized top-level sections inside <act>/<doc>
   for (const child of Array.from(docTypeEl.children)) {
-    if (
-      !['meta', 'preface', 'preamble', 'body', 'mainBody', 'attachments'].includes(child.localName)
-    ) {
-      const ctx: PreservedXmlFragment['context'] =
-        child.localName === 'conclusions' ? 'conclusions' : 'other';
+    const isKnownTop =
+      child.namespaceURI === effectiveAknNs &&
+      ['meta', 'preface', 'preamble', 'body', 'mainBody', 'attachments'].includes(child.localName);
+    if (!isKnownTop) {
+      const isConclusions =
+        child.namespaceURI === effectiveAknNs && child.localName === 'conclusions';
       preserved.push({
         id: makeId('frag'),
-        context: ctx,
+        context: isConclusions ? 'conclusions' : 'other',
+        preservationScope: isConclusions ? 'structural_restorable' : 'metadata_fallback',
         tagName: child.tagName,
         namespaceUri: child.namespaceURI || undefined,
-        reason:
-          child.namespaceURI && child.namespaceURI !== AKN_NAMESPACE_30
-            ? 'external_namespace'
-            : 'unsupported_standard_element',
+        reason: classifyFragmentReason(child, effectiveAknNs),
         rawXml: serializeElementXml(child),
       });
-      warnings.push(`要素 <${child.tagName}> は編集画面未対応のため XML 断片として保持しました。`);
+      warnings.push(
+        isConclusions
+          ? `<${child.tagName}> は編集非対応ですが、再出力時に元の配置へ復元可能な XML 断片として保持しました。`
+          : `要素 <${child.tagName}> は編集画面未対応のためメタデータ領域へ退避保持しました。`
+      );
     }
   }
 
@@ -545,44 +670,51 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
   let detectedTargetVersion: AkomaNtosoVersion = targetVersion;
 
   const entities: DefinedEntity[] = [];
-  const defLinks = new Map<string, string>(); // entityId -> headHref (#art_X)
+  const defLinks = new Map<string, string>();
+  const importedPreservedFromProp: PreservedXmlFragment[] = [];
 
   if (metaEl) {
     for (const child of Array.from(metaEl.children)) {
-      if (!KNOWN_META_TAGS.has(child.localName)) {
+      const isKnownMeta =
+        child.namespaceURI === effectiveAknNs && KNOWN_META_TAGS.has(child.localName);
+      if (!isKnownMeta) {
         preserved.push({
           id: makeId('frag'),
           context: 'meta',
+          preservationScope: 'metadata_fallback',
           tagName: child.tagName,
           namespaceUri: child.namespaceURI || undefined,
-          reason: 'unsupported_standard_element',
+          reason: classifyFragmentReason(child, effectiveAknNs),
           rawXml: serializeElementXml(child),
         });
-        warnings.push(`<meta> 内の <${child.tagName}> をメタデータ領域に保持しました。`);
+        warnings.push(`<meta> 内の <${child.tagName}> をメタデータ領域へ退避保持しました。`);
       }
     }
 
-    const idEl = getFirstDirectChild(metaEl, 'identification');
+    const idEl = getFirstDirectAknChild(metaEl, 'identification', effectiveAknNs);
     if (idEl) {
-      const workEl = getFirstDirectChild(idEl, 'FRBRWork');
-      const exprEl = getFirstDirectChild(idEl, 'FRBRExpression');
+      const workEl = getFirstDirectAknChild(idEl, 'FRBRWork', effectiveAknNs);
+      const exprEl = getFirstDirectAknChild(idEl, 'FRBRExpression', effectiveAknNs);
       if (workEl) {
-        const workUri = getFirstDirectChild(workEl, 'FRBRuri')?.getAttribute('value') || '';
+        const workUri =
+          getFirstDirectAknChild(workEl, 'FRBRuri', effectiveAknNs)?.getAttribute('value') || '';
         kind = parseDocumentKindFromUri(workUri, docTypeEl.getAttribute('name'));
-        const wDate = getFirstDirectChild(workEl, 'FRBRdate')?.getAttribute('date');
+        const wDate = getFirstDirectAknChild(workEl, 'FRBRdate', effectiveAknNs)?.getAttribute('date');
         if (wDate) pubDate = wDate;
-        const wNum = getFirstDirectChild(workEl, 'FRBRnumber')?.getAttribute('value');
+        const wNum =
+          getFirstDirectAknChild(workEl, 'FRBRnumber', effectiveAknNs)?.getAttribute('value');
         if (wNum) lawNum = wNum;
       }
       if (exprEl) {
-        const eDate = getFirstDirectChild(exprEl, 'FRBRdate')?.getAttribute('date');
+        const eDate =
+          getFirstDirectAknChild(exprEl, 'FRBRdate', effectiveAknNs)?.getAttribute('date');
         if (eDate) effDate = eDate;
       }
     }
 
-    const classEl = getFirstDirectChild(metaEl, 'classification');
+    const classEl = getFirstDirectAknChild(metaEl, 'classification', effectiveAknNs);
     if (classEl) {
-      const keywords = getDirectChildrenByLocalName(classEl, 'keyword');
+      const keywords = getDirectChildrenByAknName(classEl, 'keyword', effectiveAknNs);
       const titleKw = keywords.find(
         (kw) => kw.getAttribute('dictionary') === '#companyRegulations'
       );
@@ -591,9 +723,9 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
       }
     }
 
-    const lifecycleEl = getFirstDirectChild(metaEl, 'lifecycle');
+    const lifecycleEl = getFirstDirectAknChild(metaEl, 'lifecycle', effectiveAknNs);
     if (lifecycleEl) {
-      const eventRefs = getDirectChildrenByLocalName(lifecycleEl, 'eventRef');
+      const eventRefs = getDirectChildrenByAknName(lifecycleEl, 'eventRef', effectiveAknNs);
       if (eventRefs.some((ev) => ev.getAttribute('type') === 'repeal')) {
         status = 'repealed';
       } else if (eventRefs.some((ev) => ev.getAttribute('type') === 'amendment')) {
@@ -601,13 +733,17 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
       }
     }
 
-    const analysisEl = getFirstDirectChild(metaEl, 'analysis');
+    const analysisEl = getFirstDirectAknChild(metaEl, 'analysis', effectiveAknNs);
     if (analysisEl) {
-      const defsEl = getFirstDirectChild(analysisEl, 'definitions');
+      const defsEl = getFirstDirectAknChild(analysisEl, 'definitions', effectiveAknNs);
       if (defsEl) {
-        for (const defEl of getDirectChildrenByLocalName(defsEl, 'definition')) {
+        for (const defEl of getDirectChildrenByAknName(defsEl, 'definition', effectiveAknNs)) {
           const ref = (defEl.getAttribute('refersTo') || '').replace(/^#/, '');
-          const headHref = getFirstDirectChild(defEl, 'definitionHead')?.getAttribute('href');
+          const headHref = getFirstDirectAknChild(
+            defEl,
+            'definitionHead',
+            effectiveAknNs
+          )?.getAttribute('href');
           if (ref && headHref) {
             defLinks.set(ref, headHref.replace(/^#/, ''));
           }
@@ -615,16 +751,24 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
       }
     }
 
-    const refsEl = getFirstDirectChild(metaEl, 'references');
+    const refsEl = getFirstDirectAknChild(metaEl, 'references', effectiveAknNs);
     if (refsEl) {
       for (const child of Array.from(refsEl.children)) {
+        if (child.namespaceURI !== effectiveAknNs) continue;
         const eId = child.getAttribute('eId') || '';
         const showAs = child.getAttribute('showAs') || '';
         if (eId === 'author' && showAs) {
           department = showAs;
           continue;
         }
-        if (!eId || BUILTIN_REF_IDS.has(eId)) continue;
+        if (
+          !eId ||
+          ['reguladraft', 'author', 'ro_1', 'lexSecurityFramework', 'companyRegulations', 'definition', 'delegation', 'penalty'].includes(
+            eId
+          )
+        ) {
+          continue;
+        }
         if (child.localName === 'TLCRole') {
           entities.push({
             id: eId,
@@ -657,9 +801,25 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
       }
     }
 
-    const propEl = getFirstDirectChild(metaEl, 'proprietary');
+    const propEl = getFirstDirectAknChild(metaEl, 'proprietary', effectiveAknNs);
     if (propEl) {
       for (const child of Array.from(propEl.children)) {
+        const isRegulaDraftNs =
+          child.namespaceURI === REGULADRAFT_NS_31 || child.namespaceURI === REGULADRAFT_NS_30;
+        if (!isRegulaDraftNs) {
+          preserved.push({
+            id: makeId('frag'),
+            context: 'proprietary',
+            preservationScope: 'metadata_fallback',
+            tagName: child.tagName,
+            namespaceUri: child.namespaceURI || undefined,
+            reason:
+              child.namespaceURI === effectiveAknNs ? 'proprietary_extension' : 'external_namespace',
+            rawXml: serializeElementXml(child),
+          });
+          continue;
+        }
+
         const ln = child.localName;
         const txt = (child.textContent ?? '').trim();
         if (ln === 'aknStandardVersion') {
@@ -677,13 +837,29 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
           documentCategory = txt;
         } else if (ln === 'preservedFragments') {
           for (const fragEl of Array.from(child.children)) {
-            if (fragEl.localName === 'preservedFragment') {
+            const isFragEl =
+              (fragEl.namespaceURI === REGULADRAFT_NS_31 ||
+                fragEl.namespaceURI === REGULADRAFT_NS_30) &&
+              fragEl.localName === 'preservedFragment';
+            if (isFragEl) {
               const rawXml = (fragEl.textContent ?? '').trim();
               if (rawXml) {
-                preserved.push({
+                const siblingRaw = fragEl.getAttribute('siblingIndex');
+                const siblingParsed =
+                  siblingRaw !== null && siblingRaw !== '' ? Number.parseInt(siblingRaw, 10) : undefined;
+                const scopeAttr = fragEl.getAttribute('preservationScope');
+                importedPreservedFromProp.push({
                   id: fragEl.getAttribute('id') || makeId('frag'),
-                  context: (fragEl.getAttribute('context') as PreservedXmlFragment['context']) || 'other',
+                  context:
+                    (fragEl.getAttribute('context') as PreservedXmlFragment['context']) || 'other',
                   parentEid: fragEl.getAttribute('parentEid') || undefined,
+                  targetNodeId: fragEl.getAttribute('targetNodeId') || undefined,
+                  siblingIndex: Number.isFinite(siblingParsed) ? siblingParsed : undefined,
+                  anchorEid: fragEl.getAttribute('anchorEid') || undefined,
+                  preservationScope:
+                    scopeAttr === 'structural_restorable' || scopeAttr === 'metadata_fallback'
+                      ? scopeAttr
+                      : undefined,
                   tagName: fragEl.getAttribute('tagName') || 'unknown',
                   namespaceUri: fragEl.getAttribute('namespaceUri') || undefined,
                   reason:
@@ -698,6 +874,7 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
           preserved.push({
             id: makeId('frag'),
             context: 'proprietary',
+            preservationScope: 'metadata_fallback',
             tagName: child.tagName,
             namespaceUri: child.namespaceURI || undefined,
             reason: 'proprietary_extension',
@@ -710,15 +887,15 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
 
   // --- Parse <preface> ---
   if (prefaceEl) {
-    const docTitleEl = prefaceEl.getElementsByTagNameNS('*', 'docTitle')[0];
+    const docTitleEl = findFirstDescendantAkn(prefaceEl, 'docTitle', effectiveAknNs);
     if (docTitleEl?.textContent?.trim()) {
       title = docTitleEl.textContent.trim();
     }
-    const docNumberEl = prefaceEl.getElementsByTagNameNS('*', 'docNumber')[0];
+    const docNumberEl = findFirstDescendantAkn(prefaceEl, 'docNumber', effectiveAknNs);
     if (docNumberEl?.textContent?.trim()) {
       lawNum = docNumberEl.textContent.trim();
     }
-    const docDateEl = prefaceEl.getElementsByTagNameNS('*', 'docDate')[0];
+    const docDateEl = findFirstDescendantAkn(prefaceEl, 'docDate', effectiveAknNs);
     const docDateAttr = docDateEl?.getAttribute('date');
     if (docDateAttr) pubDate = docDateAttr;
   }
@@ -727,11 +904,11 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
   let enactingFormula = '';
   let preamble = '';
   if (preambleEl) {
-    const formulaEl = getFirstDirectChild(preambleEl, 'formula');
+    const formulaEl = getFirstDirectAknChild(preambleEl, 'formula', effectiveAknNs);
     if (formulaEl) {
       enactingFormula = (formulaEl.textContent ?? '').trim();
     }
-    const pEls = getDirectChildrenByLocalName(preambleEl, 'p');
+    const pEls = getDirectChildrenByAknName(preambleEl, 'p', effectiveAknNs);
     preamble = pEls
       .map((p) => (p.textContent ?? '').trim())
       .filter(Boolean)
@@ -739,92 +916,135 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
   }
 
   // --- Parse <body> / <mainBody> ---
-  const eidToArtId = new Map<string, string>();
+  const eidToNodeId = new Map<string, string>();
   const provisions: ProvisionNode[] = [];
   const supplProvisions: SupplProvisionBlock[] = [];
   const appendices: AppendixTable[] = [];
   let importedArticlesCount = 0;
   let importedContainersCount = 0;
+  const stats = { preservedInlineCount: 0 };
 
-  const parseContainerChild = (el: Element): ProvisionNode | null => {
-    const level = AKN_TAG_TO_CONTAINER_LEVEL[el.localName];
-    if (level) {
-      importedContainersCount += 1;
-      const eid = el.getAttribute('eId');
-      const branch = parseBranchFromEid(eid, level);
-      const headingEl = getFirstDirectChild(el, 'heading');
-      const numEl = getFirstDirectChild(el, 'num');
-      const rawTitle = (headingEl?.textContent ?? numEl?.textContent ?? '').trim();
-      const children: ProvisionNode[] = [];
-      for (const sub of Array.from(el.children)) {
-        if (sub.localName === 'heading' || sub.localName === 'num') continue;
-        const parsedSub = parseContainerChild(sub);
-        if (parsedSub) children.push(parsedSub);
+  const parseContainerChild = (
+    el: Element,
+    parentTargetNodeId: string | undefined,
+    siblingIndex: number
+  ): ProvisionNode | null => {
+    if (el.namespaceURI === effectiveAknNs) {
+      const level = AKN_TAG_TO_CONTAINER_LEVEL[el.localName];
+      if (level) {
+        importedContainersCount += 1;
+        const containerId = makeId(level);
+        const eid = el.getAttribute('eId');
+        if (eid) {
+          eidToNodeId.set(eid, containerId);
+        }
+        const branch = parseBranchFromEid(eid, level);
+        const headingEl = getFirstDirectAknChild(el, 'heading', effectiveAknNs);
+        const numEl = getFirstDirectAknChild(el, 'num', effectiveAknNs);
+        const rawTitle = (headingEl?.textContent ?? numEl?.textContent ?? '').trim();
+        const children: ProvisionNode[] = [];
+        for (const sub of Array.from(el.children)) {
+          if (
+            sub.namespaceURI === effectiveAknNs &&
+            (sub.localName === 'heading' || sub.localName === 'num')
+          ) {
+            continue;
+          }
+          const parsedSub = parseContainerChild(sub, containerId, children.length);
+          if (parsedSub) children.push(parsedSub);
+        }
+        return {
+          kind: 'container',
+          id: containerId,
+          level,
+          title: stripLeadingContainerNum(rawTitle) || rawTitle || '無題の区分',
+          isBranch: branch.isBranch || undefined,
+          manualBranch: branch.manualBranch,
+          children,
+        } satisfies ContainerNode;
       }
-      return {
-        kind: 'container',
-        id: makeId(level),
-        level,
-        title: stripLeadingContainerNum(rawTitle) || rawTitle || '無題の区分',
-        isBranch: branch.isBranch || undefined,
-        manualBranch: branch.manualBranch,
-        children,
-      } satisfies ContainerNode;
-    }
 
-    if (el.localName === 'article') {
-      importedArticlesCount += 1;
-      return parseArticleElement(el, preserved, warnings, eidToArtId);
-    }
-
-    if (el.localName === 'hcontainer') {
-      importedContainersCount += 1;
-      const headingEl = getFirstDirectChild(el, 'heading');
-      const children: ProvisionNode[] = [];
-      for (const sub of Array.from(el.children)) {
-        if (sub.localName === 'heading' || sub.localName === 'num') continue;
-        const parsedSub = parseContainerChild(sub);
-        if (parsedSub) children.push(parsedSub);
+      if (el.localName === 'article') {
+        importedArticlesCount += 1;
+        return parseArticleElement(
+          el,
+          effectiveAknNs,
+          preserved,
+          stats,
+          warnings,
+          eidToNodeId
+        );
       }
-      warnings.push(
-        `汎用コンテナ <hcontainer name="${el.getAttribute('name') || ''}"> を「節」として取り込みました。`
-      );
-      return {
-        kind: 'container',
-        id: makeId('section'),
-        level: 'section',
-        title: (headingEl?.textContent ?? el.getAttribute('name') ?? '区分').trim(),
-        children,
-      };
+
+      if (el.localName === 'hcontainer') {
+        importedContainersCount += 1;
+        const containerId = makeId('section');
+        const eid = el.getAttribute('eId');
+        if (eid) {
+          eidToNodeId.set(eid, containerId);
+        }
+        const headingEl = getFirstDirectAknChild(el, 'heading', effectiveAknNs);
+        const children: ProvisionNode[] = [];
+        for (const sub of Array.from(el.children)) {
+          if (
+            sub.namespaceURI === effectiveAknNs &&
+            (sub.localName === 'heading' || sub.localName === 'num')
+          ) {
+            continue;
+          }
+          const parsedSub = parseContainerChild(sub, containerId, children.length);
+          if (parsedSub) children.push(parsedSub);
+        }
+        warnings.push(
+          `汎用コンテナ <hcontainer name="${el.getAttribute('name') || ''}"> を「節」として取り込みました。`
+        );
+        return {
+          kind: 'container',
+          id: containerId,
+          level: 'section',
+          title: (headingEl?.textContent ?? el.getAttribute('name') ?? '区分').trim(),
+          children,
+        };
+      }
     }
 
+    const parentEid = el.parentElement?.getAttribute('eId') || undefined;
     preserved.push({
       id: makeId('frag'),
       context: 'body',
-      parentEid: el.parentElement?.getAttribute('eId') || undefined,
+      parentEid,
+      targetNodeId: parentTargetNodeId,
+      siblingIndex,
+      preservationScope: 'structural_restorable',
       tagName: el.tagName,
       namespaceUri: el.namespaceURI || undefined,
-      reason:
-        el.namespaceURI && el.namespaceURI !== AKN_NAMESPACE_30
-          ? 'external_namespace'
-          : 'unsupported_standard_element',
+      reason: classifyFragmentReason(el, effectiveAknNs),
       rawXml: serializeElementXml(el),
     });
-    warnings.push(`未対応の構造要素 <${el.tagName}> をメタデータ領域に保持しました。`);
+    warnings.push(
+      `未対応の構造要素 <${el.tagName}>（${parentEid || 'body'}）を元位置復元可能な XML 断片として保持しました。`
+    );
     return null;
   };
 
   if (bodyEl) {
     for (const child of Array.from(bodyEl.children)) {
-      if (child.localName === 'transitional') {
-        const headingEl = getFirstDirectChild(child, 'heading');
+      if (child.namespaceURI === effectiveAknNs && child.localName === 'transitional') {
+        const headingEl = getFirstDirectAknChild(child, 'heading', effectiveAknNs);
         const supplTitle = (headingEl?.textContent ?? '').trim() || '附則';
-        const articles = getDirectChildrenByLocalName(child, 'article').map((aEl) => {
+        const articles = getDirectChildrenByAknName(child, 'article', effectiveAknNs).map((aEl) => {
           importedArticlesCount += 1;
-          return parseArticleElement(aEl, preserved, warnings, eidToArtId);
+          return parseArticleElement(
+            aEl,
+            effectiveAknNs,
+            preserved,
+            stats,
+            warnings,
+            eidToNodeId
+          );
         });
-        const paragraphs = getDirectChildrenByLocalName(child, 'paragraph').map((pEl) =>
-          parseParagraphElement(pEl, preserved, warnings)
+        const paragraphs = getDirectChildrenByAknName(child, 'paragraph', effectiveAknNs).map(
+          (pEl) => parseParagraphElement(pEl, effectiveAknNs, preserved, stats, warnings)
         );
         supplProvisions.push({
           id: makeId('suppl'),
@@ -832,27 +1052,39 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
           articles,
           paragraphs,
         });
-      } else if (child.localName === 'schedule') {
-        const schTitle = (getFirstDirectChild(child, 'heading')?.textContent ?? '').trim();
-        const tableEl = child.getElementsByTagNameNS('*', 'table')[0];
+      } else if (child.namespaceURI === effectiveAknNs && child.localName === 'schedule') {
+        const schTitle = (
+          getFirstDirectAknChild(child, 'heading', effectiveAknNs)?.textContent ?? ''
+        ).trim();
+        const tableEl = findFirstDescendantAkn(child, 'table', effectiveAknNs);
         if (tableEl) {
-          appendices.push(parseTableElement(tableEl, schTitle, appendices.length + 1));
+          appendices.push(parseTableElement(tableEl, effectiveAknNs, schTitle, appendices.length + 1));
         } else {
           preserved.push({
             id: makeId('frag'),
             context: 'body',
-            parentEid: child.getAttribute('eId') || undefined,
+            parentEid: 'body',
+            siblingIndex: provisions.length,
+            preservationScope: 'structural_restorable',
             tagName: child.tagName,
             namespaceUri: child.namespaceURI || undefined,
             reason: 'unsupported_standard_element',
             rawXml: serializeElementXml(child),
           });
-          warnings.push(`<schedule>（${schTitle || '表なし'}）を XML 断片として保持しました。`);
+          warnings.push(
+            `<schedule>（${schTitle || '表なし'}）を元位置復元可能な XML 断片として保持しました。`
+          );
         }
-      } else if (child.localName === 'paragraph') {
+      } else if (child.namespaceURI === effectiveAknNs && child.localName === 'paragraph') {
         const pEid = child.getAttribute('eId');
         if (pEid !== 'para_empty') {
-          const parsedPara = parseParagraphElement(child, preserved, warnings);
+          const parsedPara = parseParagraphElement(
+            child,
+            effectiveAknNs,
+            preserved,
+            stats,
+            warnings
+          );
           provisions.push({
             kind: 'article',
             id: makeId('art'),
@@ -861,57 +1093,82 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
           });
           importedArticlesCount += 1;
         }
-      } else if (KNOWN_STANDARD_BODY_TAGS.has(child.localName) || child.localName === 'hcontainer') {
-        const node = parseContainerChild(child);
+      } else if (
+        child.namespaceURI === effectiveAknNs &&
+        (KNOWN_STANDARD_BODY_TAGS.has(child.localName) || child.localName === 'hcontainer')
+      ) {
+        const node = parseContainerChild(child, undefined, provisions.length);
         if (node) provisions.push(node);
       } else {
         preserved.push({
           id: makeId('frag'),
           context: 'body',
           parentEid: 'body',
+          siblingIndex: provisions.length,
+          preservationScope: 'structural_restorable',
           tagName: child.tagName,
           namespaceUri: child.namespaceURI || undefined,
-          reason:
-            child.namespaceURI && child.namespaceURI !== AKN_NAMESPACE_30
-              ? 'external_namespace'
-              : 'unsupported_standard_element',
+          reason: classifyFragmentReason(child, effectiveAknNs),
           rawXml: serializeElementXml(child),
         });
-        warnings.push(`<body> 内の未対応要素 <${child.tagName}> をメタデータ領域に保持しました。`);
+        warnings.push(
+          `<body> 内の未対応要素 <${child.tagName}> を元位置復元可能な XML 断片として保持しました。`
+        );
       }
     }
   }
 
   // --- Parse <attachments> (AKN 3.0 appendices) ---
   if (attachmentsEl) {
-    for (const attEl of getDirectChildrenByLocalName(attachmentsEl, 'attachment')) {
-      const docEl = getFirstDirectChild(attEl, 'doc');
-      const mainBodyEl = docEl ? getFirstDirectChild(docEl, 'mainBody') : undefined;
-      const tableEl = mainBodyEl ? mainBodyEl.getElementsByTagNameNS('*', 'table')[0] : undefined;
+    for (const attEl of getDirectChildrenByAknName(attachmentsEl, 'attachment', effectiveAknNs)) {
+      const docEl = getFirstDirectAknChild(attEl, 'doc', effectiveAknNs);
+      const mainBodyEl = docEl
+        ? getFirstDirectAknChild(docEl, 'mainBody', effectiveAknNs)
+        : undefined;
+      const tableEl = mainBodyEl
+        ? findFirstDescendantAkn(mainBodyEl, 'table', effectiveAknNs)
+        : undefined;
       if (tableEl) {
-        const titleEl = mainBodyEl?.getElementsByTagNameNS('*', 'docTitle')[0];
+        const titleEl = mainBodyEl
+          ? findFirstDescendantAkn(mainBodyEl, 'docTitle', effectiveAknNs)
+          : undefined;
         const attTitle = (titleEl?.textContent ?? '').trim();
-        appendices.push(parseTableElement(tableEl, attTitle, appendices.length + 1));
+        appendices.push(
+          parseTableElement(tableEl, effectiveAknNs, attTitle, appendices.length + 1)
+        );
       } else {
         preserved.push({
           id: makeId('frag'),
           context: 'attachments',
           parentEid: attEl.getAttribute('eId') || undefined,
+          preservationScope: 'metadata_fallback',
           tagName: attEl.tagName,
           namespaceUri: attEl.namespaceURI || undefined,
           reason: 'unsupported_standard_element',
           rawXml: serializeElementXml(attEl),
         });
-        warnings.push(`<attachment>（テーブル外構造）を XML 断片として保持しました。`);
+        warnings.push(`<attachment>（テーブル外構造）をメタデータ領域へ退避保持しました。`);
       }
     }
+  }
+
+  // Re-attach preserved fragments previously exported inside <reguladraft:preservedFragments>
+  for (const propFrag of importedPreservedFromProp) {
+    const remappedTarget =
+      propFrag.parentEid && propFrag.parentEid !== 'body'
+        ? eidToNodeId.get(propFrag.parentEid) ?? propFrag.targetNodeId
+        : propFrag.targetNodeId;
+    preserved.push({
+      ...propFrag,
+      targetNodeId: remappedTarget,
+    });
   }
 
   // Resolve definition links back to imported article IDs
   for (const ent of entities) {
     const targetEid = defLinks.get(ent.id);
     if (targetEid) {
-      const mappedArtId = eidToArtId.get(targetEid);
+      const mappedArtId = eidToNodeId.get(targetEid);
       if (mappedArtId) ent.definedArticleId = mappedArtId;
     }
   }
@@ -923,7 +1180,12 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
   baseStyle.omitFirstParagraphNum = omitFirstParagraphNum;
 
   const eraInfo = inferEraFromDate(pubDate);
-  const lawType: LawType = kind === 'guideline' ? 'Guideline' : kind === 'circular' ? 'Circular' : 'CorporateRegulation';
+  const lawType: LawType =
+    kind === 'guideline'
+      ? 'Guideline'
+      : kind === 'circular'
+      ? 'Circular'
+      : 'CorporateRegulation';
 
   const doc: LegalDocument = {
     id: makeId('doc'),
@@ -962,14 +1224,23 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
     );
   }
 
+  const restorableFragmentsCount = preserved.filter(
+    (f) => f.preservationScope === 'structural_restorable'
+  ).length;
+  const metadataFallbackFragmentsCount = preserved.length - restorableFragmentsCount;
+
   const report: XmlImportReport = {
     importedAt: new Date().toISOString(),
     sourceFormat: detectedTargetVersion === '3.1' ? 'akn_3_1' : 'akn_3_0',
-    detectedVersionAttr: verAttr,
+    detectedNamespaceUri: effectiveAknNs,
+    detectedVersionAttr: verAttrRaw || undefined,
     importedArticlesCount,
     importedContainersCount,
     importedEntitiesCount: entities.length,
     preservedFragmentsCount: preserved.length,
+    restorableFragmentsCount,
+    metadataFallbackFragmentsCount,
+    preservedInlineCount: stats.preservedInlineCount,
     warnings,
     schemaIssues: validation.issues,
   };

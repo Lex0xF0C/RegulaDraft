@@ -64,9 +64,22 @@ export interface DocumentMeta {
 
 export type ContainerLevel = 'part' | 'chapter' | 'section' | 'subsection' | 'division';
 
+export type InlineXmlNode =
+  | { kind: 'text'; text: string }
+  | {
+      kind: 'element';
+      tagName: string;
+      localName: string;
+      namespaceUri?: string;
+      attributes?: Record<string, string>;
+      children: InlineXmlNode[];
+    };
+
 export interface ItemNode {
   id: string;
   content: string;
+  inlineNodes?: InlineXmlNode[];
+  inlineSnapshotText?: string;
   isBranch?: boolean;
   manualBranch?: string;
   isDeleted?: boolean;
@@ -76,6 +89,8 @@ export interface ItemNode {
 export interface ParagraphNode {
   id: string;
   content: string;
+  inlineNodes?: InlineXmlNode[];
+  inlineSnapshotText?: string;
   isDeleted?: boolean;
   items: ItemNode[];
 }
@@ -182,6 +197,10 @@ export interface PreservedXmlFragment {
     | 'paragraph'
     | 'other';
   parentEid?: string;
+  targetNodeId?: string;
+  siblingIndex?: number;
+  anchorEid?: string;
+  preservationScope?: 'structural_restorable' | 'metadata_fallback';
   tagName: string;
   namespaceUri?: string;
   reason: 'unsupported_standard_element' | 'external_namespace' | 'proprietary_extension';
@@ -191,11 +210,15 @@ export interface PreservedXmlFragment {
 export interface XmlImportReport {
   importedAt: string;
   sourceFormat: 'akn_3_0' | 'akn_3_1' | 'egov' | 'unknown';
+  detectedNamespaceUri?: string;
   detectedVersionAttr?: string;
   importedArticlesCount: number;
   importedContainersCount: number;
   importedEntitiesCount: number;
   preservedFragmentsCount: number;
+  restorableFragmentsCount?: number;
+  metadataFallbackFragmentsCount?: number;
+  preservedInlineCount?: number;
   warnings: string[];
   schemaIssues?: XmlValidationIssue[];
 }
@@ -206,6 +229,7 @@ export interface AkomaNtosoValidationSummary {
   schemaCheckMode: 'built_in_rules_only';
   xsdValidated: false;
   xsdNotice: string;
+  schemaRuleScopeNote: string;
   schemaRuleErrors: number;
   semanticErrors: number;
   warnings: number;

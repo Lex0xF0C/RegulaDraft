@@ -5,9 +5,11 @@ import {
   CURRENT_SCHEMA_VERSION,
   type ComputedNumberInfo,
   type ContainerNode,
+  type InlineXmlNode,
   type ItemNode,
   type LegalDocument,
   type ParagraphNode,
+  type PreservedXmlFragment,
   type ProvisionNode,
   type XmlValidationIssue,
 } from '../types/legal';
@@ -24,12 +26,28 @@ import { extractDefinedTerms, normalizeSemanticRole } from './xmlAudit';
 export type { AkomaNtosoVersion };
 
 export const AKN_NAMESPACE_30 = 'http://docs.oasis-open.org/legaldocml/ns/akn/3.0';
+export const AKN_NAMESPACE_31_DRAFT = 'http://docs.oasis-open.org/legaldocml/ns/akn/3.1';
 export const REGULADRAFT_NS_31 = 'https://github.com/Lex0xF0C/reguladraft/ns/2.0';
 export const REGULADRAFT_NS_30 = 'https://github.com/Lex0xF0C/reguladraft/ns/1.0';
+export const DEFAULT_AKN_VERSION: AkomaNtosoVersion = '3.1';
 
-export function normalizeAknVersion(version?: string): AkomaNtosoVersion {
+/**
+ * Strictly normalize explicitly supported Akoma Ntoso versions.
+ * Unknown version strings return `null` rather than defaulting to '3.1'.
+ */
+export function normalizeAknVersion(version?: string): AkomaNtosoVersion | null {
   if (version === '3.0' || version === '1.0') return '3.0';
-  return '3.1';
+  if (version === '3.1' || version === '2.0') return '3.1';
+  return null;
+}
+
+function resolveVersionForSerialize(versionInput?: string): AkomaNtosoVersion {
+  if (versionInput === undefined) return DEFAULT_AKN_VERSION;
+  const parsed = normalizeAknVersion(versionInput);
+  if (!parsed) {
+    throw new Error(`未対応の Akoma Ntoso バージョンが指定されました: "${versionInput}"`);
+  }
+  return parsed;
 }
 
 function escapeXml(value: string): string {
@@ -121,6 +139,56 @@ function renderSemanticInline(
   });
 }
 
+function renderInlineNodesXml(
+  nodes: InlineXmlNode[],
+  inheritedNs?: string
+): string {
+  const parts: string[] = [];
+  for (const node of nodes) {
+    if (node.kind === 'text') {
+      parts.push(escapeXml(node.text));
+      continue;
+    }
+    const attrs = node.attributes ? { ...node.attributes } : {};
+    const nodeNs = node.namespaceUri;
+    const isStandardAkn = !nodeNs || nodeNs === AKN_NAMESPACE_30 || nodeNs === AKN_NAMESPACE_31_DRAFT;
+    const isPrefixed = node.tagName.includes(':');
+    if (nodeNs && !isStandardAkn && nodeNs !== inheritedNs && !isPrefixed && !attrs.xmlns) {
+      attrs.xmlns = nodeNs;
+    }
+    const attrStr = Object.entries(attrs)
+      .filter(([k]) => !isStandardAkn || k !== 'xmlns')
+      .map(([k, v]) => ` ${k}="${escapeXml(v)}"`)
+      .join('');
+    const childrenXml = renderInlineNodesXml(node.children, nodeNs || inheritedNs);
+    if (childrenXml.length === 0) {
+      parts.push(`<${node.tagName}${attrStr}/>`);
+    } else {
+      parts.push(`<${node.tagName}${attrStr}>${childrenXml}</${node.tagName}>`);
+    }
+  }
+  return parts.join('');
+}
+
+function renderNodeBodyInline(
+  text: string,
+  inlineNodes: InlineXmlNode[] | undefined,
+  inlineSnapshotText: string | undefined,
+  doc: LegalDocument,
+  version: AkomaNtosoVersion,
+  eIdPrefix: string
+): string {
+  if (
+    inlineNodes &&
+    inlineNodes.length > 0 &&
+    inlineSnapshotText !== undefined &&
+    text === inlineSnapshotText
+  ) {
+    return renderInlineNodesXml(inlineNodes, AKN_NAMESPACE_30);
+  }
+  return renderSemanticInline(text, doc, version, eIdPrefix);
+}
+
 function renderItemXml(
   item: ItemNode,
   index: number,
@@ -143,7 +211,16 @@ function renderItemXml(
   if (item.isDeleted) {
     lines.push(`${indent(level + 1)}<p>削除</p>`);
   } else {
-    lines.push(`${indent(level + 1)}<p>${renderSemanticInline(item.content || '', doc, version, itemEid)}</p>`);
+    lines.push(
+      `${indent(level + 1)}<p>${renderNodeBodyInline(
+        item.content || '',
+        item.inlineNodes,
+        item.inlineSnapshotText,
+        doc,
+        version,
+        itemEid
+      )}</p>`
+    );
   }
 
   if (item.children.length > 0) {
@@ -189,8 +266,10 @@ function renderParagraphXml(
     lines.push(`${indent(level + 2)}<blockList eId="${escapeXml(paraEid)}__list">`);
     if (para.content.trim()) {
       lines.push(
-        `${indent(level + 3)}<listIntroduction>${renderSemanticInline(
+        `${indent(level + 3)}<listIntroduction>${renderNodeBodyInline(
           para.content,
+          para.inlineNodes,
+          para.inlineSnapshotText,
           doc,
           version,
           `${paraEid}__intro`
@@ -205,7 +284,14 @@ function renderParagraphXml(
     lines.push(`${indent(level + 2)}</blockList>`);
   } else {
     lines.push(
-      `${indent(level + 2)}<p>${renderSemanticInline(para.content || '', doc, version, paraEid)}</p>`
+      `${indent(level + 2)}<p>${renderNodeBodyInline(
+        para.content || '',
+        para.inlineNodes,
+        para.inlineSnapshotText,
+        doc,
+        version,
+        paraEid
+      )}</p>`
     );
   }
   lines.push(`${indent(level + 1)}</content>`);
@@ -257,12 +343,44 @@ function renderArticleXml(
   return lines;
 }
 
+function renderChildrenWithRestorables(
+  nodes: ProvisionNode[],
+  frags: PreservedXmlFragment[],
+  nums: Map<string, ComputedNumberInfo>,
+  doc: LegalDocument,
+  level: number,
+  version: AkomaNtosoVersion,
+  bodyRestorableByParent?: Map<string, PreservedXmlFragment[]>
+): string[] {
+  const out: string[] = [];
+  const sortedFrags = [...frags].sort(
+    (a, b) => (a.siblingIndex ?? Number.MAX_SAFE_INTEGER) - (b.siblingIndex ?? Number.MAX_SAFE_INTEGER)
+  );
+  let fragCursor = 0;
+  nodes.forEach((node, idx) => {
+    while (
+      fragCursor < sortedFrags.length &&
+      (sortedFrags[fragCursor].siblingIndex ?? Number.MAX_SAFE_INTEGER) <= idx
+    ) {
+      out.push(`${indent(level)}${sortedFrags[fragCursor].rawXml}`);
+      fragCursor += 1;
+    }
+    out.push(...renderProvisionNode(node, nums, doc, level, version, bodyRestorableByParent));
+  });
+  while (fragCursor < sortedFrags.length) {
+    out.push(`${indent(level)}${sortedFrags[fragCursor].rawXml}`);
+    fragCursor += 1;
+  }
+  return out;
+}
+
 function renderContainerXml(
   node: ContainerNode,
   nums: Map<string, ComputedNumberInfo>,
   doc: LegalDocument,
   level: number,
-  version: AkomaNtosoVersion
+  version: AkomaNtosoVersion,
+  bodyRestorableByParent?: Map<string, PreservedXmlFragment[]>
 ): string[] {
   const info = nums.get(node.id);
   const tag = CONTAINER_LEVEL_LABELS[node.level].akn;
@@ -278,9 +396,18 @@ function renderContainerXml(
     );
   }
 
-  for (const child of node.children) {
-    lines.push(...renderProvisionNode(child, nums, doc, level + 1, version));
-  }
+  const containerFrags = bodyRestorableByParent?.get(node.id) ?? [];
+  lines.push(
+    ...renderChildrenWithRestorables(
+      node.children,
+      containerFrags,
+      nums,
+      doc,
+      level + 1,
+      version,
+      bodyRestorableByParent
+    )
+  );
 
   lines.push(`${indent(level)}</${tag}>`);
   return lines;
@@ -291,10 +418,11 @@ function renderProvisionNode(
   nums: Map<string, ComputedNumberInfo>,
   doc: LegalDocument,
   level: number,
-  version: AkomaNtosoVersion
+  version: AkomaNtosoVersion,
+  bodyRestorableByParent?: Map<string, PreservedXmlFragment[]>
 ): string[] {
   if (node.kind === 'container') {
-    return renderContainerXml(node, nums, doc, level, version);
+    return renderContainerXml(node, nums, doc, level, version, bodyRestorableByParent);
   }
   return renderArticleXml(node, nums, doc, level, version);
 }
@@ -412,6 +540,96 @@ function renderAppendixV30(
   return lines;
 }
 
+function collectExistingNodeIds(doc: LegalDocument): Set<string> {
+  const ids = new Set<string>();
+  const walk = (nodes: ProvisionNode[]) => {
+    for (const n of nodes) {
+      ids.add(n.id);
+      if (n.kind === 'container') walk(n.children);
+      else n.paragraphs.forEach((p) => ids.add(p.id));
+    }
+  };
+  walk(doc.provisions);
+  for (const s of doc.supplProvisions) {
+    ids.add(s.id);
+    s.articles.forEach((a) => {
+      ids.add(a.id);
+      a.paragraphs.forEach((p) => ids.add(p.id));
+    });
+    s.paragraphs.forEach((p) => ids.add(p.id));
+  }
+  return ids;
+}
+
+export interface AkomaNtosoPreservationDisposition {
+  totalFragments: number;
+  restorableToPositionCount: number;
+  metadataFallbackCount: number;
+  preservedInlineCount: number;
+  unrestorableDueToDeletedParentCount: number;
+}
+
+/**
+ * Inspect how preserved XML fragments and inline XML nodes will be serialized on export.
+ */
+export function getAkomaNtosoPreservationDisposition(
+  doc: LegalDocument
+): AkomaNtosoPreservationDisposition {
+  const frags = doc.preservedXmlFragments ?? [];
+  const existingIds = collectExistingNodeIds(doc);
+  let restorableToPositionCount = 0;
+  let metadataFallbackCount = 0;
+  let unrestorableDueToDeletedParentCount = 0;
+
+  for (const f of frags) {
+    const canRestoreConclusions = f.context === 'conclusions';
+    const canRestoreBody =
+      f.context === 'body' &&
+      f.preservationScope === 'structural_restorable' &&
+      (!f.targetNodeId || existingIds.has(f.targetNodeId));
+    if (canRestoreConclusions || canRestoreBody) {
+      restorableToPositionCount += 1;
+    } else {
+      metadataFallbackCount += 1;
+      if (f.targetNodeId && !existingIds.has(f.targetNodeId)) {
+        unrestorableDueToDeletedParentCount += 1;
+      }
+    }
+  }
+
+  let preservedInlineCount = 0;
+  const countItems = (items: ItemNode[]) => {
+    for (const it of items) {
+      if (it.inlineNodes && it.inlineNodes.length > 0 && it.inlineSnapshotText === it.content) {
+        preservedInlineCount += 1;
+      }
+      if (it.children.length > 0) countItems(it.children);
+    }
+  };
+  const countArticles = (arts: ArticleNode[]) => {
+    for (const a of arts) {
+      for (const p of a.paragraphs) {
+        if (p.inlineNodes && p.inlineNodes.length > 0 && p.inlineSnapshotText === p.content) {
+          preservedInlineCount += 1;
+        }
+        if (p.items.length > 0) countItems(p.items);
+      }
+    }
+  };
+  countArticles(flattenArticles(doc.provisions));
+  for (const s of doc.supplProvisions) {
+    countArticles(s.articles);
+  }
+
+  return {
+    totalFragments: frags.length,
+    restorableToPositionCount,
+    metadataFallbackCount,
+    preservedInlineCount,
+    unrestorableDueToDeletedParentCount,
+  };
+}
+
 /**
  * Serialize document to Akoma Ntoso XML.
  * Supports:
@@ -420,9 +638,9 @@ function renderAppendixV30(
  */
 export function serializeToAkomaNtoso(
   doc: LegalDocument,
-  versionInput: AkomaNtosoVersion | '1.0' | '2.0' = '3.1'
+  versionInput?: AkomaNtosoVersion | '1.0' | '2.0' | string
 ): string {
-  const version = normalizeAknVersion(versionInput);
+  const version = resolveVersionForSerialize(versionInput);
   const nums = computeDocumentNumbers(doc);
   const pubDate = doc.meta.promulgationDate || new Date().toISOString().slice(0, 10);
   const effDate = doc.meta.effectiveDate || pubDate;
@@ -443,6 +661,29 @@ export function serializeToAkomaNtoso(
       : isV31
       ? ' name="corporate_regulation"'
       : ' name="act"';
+
+  const existingIds = collectExistingNodeIds(doc);
+  const allFragments = doc.preservedXmlFragments ?? [];
+  const conclusionsFragments: PreservedXmlFragment[] = [];
+  const bodyRestorableByParent = new Map<string, PreservedXmlFragment[]>();
+  const metadataFallbackFragments: PreservedXmlFragment[] = [];
+
+  for (const frag of allFragments) {
+    if (frag.context === 'conclusions') {
+      conclusionsFragments.push(frag);
+    } else if (
+      frag.context === 'body' &&
+      frag.preservationScope === 'structural_restorable' &&
+      (!frag.targetNodeId || existingIds.has(frag.targetNodeId))
+    ) {
+      const parentKey = frag.targetNodeId || '__body_root__';
+      const bucket = bodyRestorableByParent.get(parentKey) ?? [];
+      bucket.push(frag);
+      bodyRestorableByParent.set(parentKey, bucket);
+    } else {
+      metadataFallbackFragments.push(frag);
+    }
+  }
 
   const entities = doc.entities && doc.entities.length > 0 ? doc.entities : [];
   const definedTerms = entities.length === 0 && isV31 ? extractDefinedTerms(doc, nums) : [];
@@ -666,15 +907,23 @@ export function serializeToAkomaNtoso(
   if (doc.documentCategory) {
     lines.push(`        <reguladraft:documentCategory>${escapeXml(doc.documentCategory)}</reguladraft:documentCategory>`);
   }
-  if (doc.preservedXmlFragments && doc.preservedXmlFragments.length > 0) {
+  if (metadataFallbackFragments.length > 0) {
     lines.push('        <reguladraft:preservedFragments>');
-    for (const frag of doc.preservedXmlFragments) {
+    for (const frag of metadataFallbackFragments) {
       const parentAttr = frag.parentEid ? ` parentEid="${escapeXml(frag.parentEid)}"` : '';
+      const targetAttr = frag.targetNodeId ? ` targetNodeId="${escapeXml(frag.targetNodeId)}"` : '';
+      const siblingAttr =
+        typeof frag.siblingIndex === 'number' ? ` siblingIndex="${frag.siblingIndex}"` : '';
+      const scopeAttr = frag.preservationScope
+        ? ` preservationScope="${escapeXml(frag.preservationScope)}"`
+        : '';
       const nsAttr = frag.namespaceUri ? ` namespaceUri="${escapeXml(frag.namespaceUri)}"` : '';
       lines.push(
         `          <reguladraft:preservedFragment id="${escapeXml(frag.id)}" context="${escapeXml(
           frag.context
-        )}"${parentAttr} tagName="${escapeXml(frag.tagName)}"${nsAttr} reason="${escapeXml(
+        )}"${parentAttr}${targetAttr}${siblingAttr}${scopeAttr} tagName="${escapeXml(
+          frag.tagName
+        )}"${nsAttr} reason="${escapeXml(
           frag.reason
         )}"><![CDATA[${escapeCdata(frag.rawXml)}]]></reguladraft:preservedFragment>`
       );
@@ -716,18 +965,28 @@ export function serializeToAkomaNtoso(
   }
 
   lines.push('    <body eId="body">');
+  const rootRestorableFrags = bodyRestorableByParent.get('__body_root__') ?? [];
   const hasBodyContent =
     doc.provisions.length > 0 ||
     doc.supplProvisions.length > 0 ||
-    (isV31 && doc.appendices.length > 0);
+    (isV31 && doc.appendices.length > 0) ||
+    rootRestorableFrags.length > 0;
   if (!hasBodyContent) {
     lines.push('      <paragraph eId="para_empty" status="incomplete">');
     lines.push('        <content eId="para_empty__content"><p/></content>');
     lines.push('      </paragraph>');
   } else {
-    for (const node of doc.provisions) {
-      lines.push(...renderProvisionNode(node, nums, doc, 3, version));
-    }
+    lines.push(
+      ...renderChildrenWithRestorables(
+        doc.provisions,
+        rootRestorableFrags,
+        nums,
+        doc,
+        3,
+        version,
+        bodyRestorableByParent
+      )
+    );
     doc.supplProvisions.forEach((suppl, sIdx) => {
       const sEid = `suppl_${sIdx + 1}`;
       lines.push(`      <transitional eId="${sEid}">`);
@@ -747,6 +1006,10 @@ export function serializeToAkomaNtoso(
     }
   }
   lines.push('    </body>');
+
+  for (const concFrag of conclusionsFragments) {
+    lines.push(`    ${concFrag.rawXml}`);
+  }
 
   if (!isV31 && doc.appendices.length > 0) {
     lines.push('    <attachments>');
@@ -807,11 +1070,21 @@ function checkSequenceOrder(
   order: string[],
   code: string,
   sectionLabel: string,
+  expectedAknNs: string,
   issues: XmlValidationIssue[]
 ) {
   let maxIdx = -1;
   let maxTag = '';
   for (const child of Array.from(parentEl.children)) {
+    if (child.namespaceURI !== expectedAknNs) {
+      issues.push({
+        stage: 'schema',
+        severity: 'error',
+        code: `${code}-NS`,
+        message: `<${sectionLabel}> 直下の要素 <${child.tagName}> の名前空間（${child.namespaceURI ?? 'なし'}）が標準 AKN 名前空間と一致しません。`,
+      });
+      continue;
+    }
     const idx = order.indexOf(child.localName);
     if (idx === -1) {
       issues.push({
@@ -836,15 +1109,56 @@ function checkSequenceOrder(
   }
 }
 
+const STANDARD_AKN_STRUCTURAL_NAMES = new Set([
+  'akomaNtoso',
+  'act',
+  'bill',
+  'doc',
+  'meta',
+  'preface',
+  'preamble',
+  'body',
+  'mainBody',
+  'conclusions',
+  'attachments',
+  'part',
+  'chapter',
+  'section',
+  'subsection',
+  'division',
+  'article',
+  'paragraph',
+  'transitional',
+  'schedule',
+  'blockList',
+  'item',
+  'content',
+  'heading',
+  'num',
+]);
+
 export function validateAkomaNtosoDetailed(
   xmlText: string,
   doc?: LegalDocument,
-  versionInput: AkomaNtosoVersion | '1.0' | '2.0' = '3.1'
+  versionInput?: AkomaNtosoVersion | '1.0' | '2.0' | string
 ): AkomaNtosoValidationSummary {
-  const targetVersion = normalizeAknVersion(versionInput);
+  const parsedTargetVersion =
+    versionInput === undefined ? DEFAULT_AKN_VERSION : normalizeAknVersion(versionInput);
+  const targetVersion: AkomaNtosoVersion = parsedTargetVersion ?? DEFAULT_AKN_VERSION;
   const issues: XmlValidationIssue[] = [];
   const xsdNotice =
-    'ブラウザ内蔵の Akoma Ntoso 3.0/3.1 構造規則（akomantoso30.xml 準拠）による静的チェックを実施しました。公式 XSD バリデータによる完全照合は未実施です。';
+    '公式 XSD バリデータによる検証は未実施です（ブラウザ内蔵の独自構造規則による抜粋チェックのみ実施）。';
+  const schemaRuleScopeNote =
+    '独自構造規則の対象範囲: ルート/子要素の名前空間一致、version 属性、meta/analysis 要素順序、主要な親子禁止構造（list/item・definition@eId・schedule 等）、一部必須属性（source・date 等）。公式 XSD の全要素・全属性・出現回数は検査していません。';
+
+  if (versionInput !== undefined && !parsedTargetVersion) {
+    issues.push({
+      stage: 'schema',
+      severity: 'error',
+      code: 'AKN-SCH-TARGET-VER',
+      message: `検証対象バージョン "${versionInput}" はサポート外です（指定可能値: 3.1 / 3.0）。`,
+    });
+  }
 
   // Stage 1: XML Syntax / Safety
   if (/<!(?:DOCTYPE|ENTITY)\b/i.test(xmlText)) {
@@ -860,6 +1174,7 @@ export function validateAkomaNtosoDetailed(
       schemaCheckMode: 'built_in_rules_only',
       xsdValidated: false,
       xsdNotice,
+      schemaRuleScopeNote,
       schemaRuleErrors: 0,
       semanticErrors: 0,
       warnings: 0,
@@ -885,6 +1200,7 @@ export function validateAkomaNtosoDetailed(
         schemaCheckMode: 'built_in_rules_only',
         xsdValidated: false,
         xsdNotice,
+        schemaRuleScopeNote,
         schemaRuleErrors: 0,
         semanticErrors: 0,
         warnings: 0,
@@ -904,6 +1220,7 @@ export function validateAkomaNtosoDetailed(
       schemaCheckMode: 'built_in_rules_only',
       xsdValidated: false,
       xsdNotice,
+      schemaRuleScopeNote,
       schemaRuleErrors: 0,
       semanticErrors: 0,
       warnings: 0,
@@ -925,6 +1242,7 @@ export function validateAkomaNtosoDetailed(
       schemaCheckMode: 'built_in_rules_only',
       xsdValidated: false,
       xsdNotice,
+      schemaRuleScopeNote,
       schemaRuleErrors: 0,
       semanticErrors: 0,
       warnings: 0,
@@ -933,32 +1251,59 @@ export function validateAkomaNtosoDetailed(
   }
 
   // Stage 2: Built-in Akoma Ntoso Structural Rules (non-XSD)
-  if (rootEl.namespaceURI !== AKN_NAMESPACE_30) {
+  const rootNs = rootEl.namespaceURI;
+  const acceptedRootNs = rootNs === AKN_NAMESPACE_30 || rootNs === AKN_NAMESPACE_31_DRAFT;
+  if (!acceptedRootNs) {
     issues.push({
       stage: 'schema',
       severity: 'error',
       code: 'AKN-SCH-NS',
-      message: `名前空間が "${AKN_NAMESPACE_30}" ではありません（検出値: ${rootEl.namespaceURI ?? 'なし'}）。`,
+      message: `ルート名前空間が "${AKN_NAMESPACE_30}" ではありません（検出値: ${rootNs ?? 'なし'}）。`,
+    });
+  } else if (rootNs === AKN_NAMESPACE_31_DRAFT) {
+    issues.push({
+      stage: 'schema',
+      severity: 'warning',
+      code: 'AKN-SCH-NS-DRAFT31',
+      message: `仕様ドラフト名前空間 "${AKN_NAMESPACE_31_DRAFT}" を互換認識しました。手元 XSD および本アプリ出力標準は "${AKN_NAMESPACE_30}" です。`,
     });
   }
 
   const verAttr = rootEl.getAttribute('version');
-  if (targetVersion === '3.1' && verAttr !== '3.1') {
+  if (verAttr !== null && verAttr !== '') {
+    const parsedVerAttr = normalizeAknVersion(verAttr);
+    if (!parsedVerAttr) {
+      issues.push({
+        stage: 'schema',
+        severity: 'error',
+        code: 'AKN-SCH-VER-UNKNOWN',
+        message: `ルート要素の version 属性値 "${verAttr}" は非対応です（許容値: "3.0" / "3.1"）。`,
+      });
+    } else if (targetVersion === '3.1' && parsedVerAttr !== '3.1') {
+      issues.push({
+        stage: 'schema',
+        severity: 'warning',
+        code: 'AKN-SCH-VER-MISMATCH',
+        message: `AKN 3.1 プロファイル対象に対して version="${verAttr}" が指定されています。`,
+      });
+    } else if (targetVersion === '3.0' && parsedVerAttr === '3.1') {
+      issues.push({
+        stage: 'schema',
+        severity: 'warning',
+        code: 'AKN-SCH-VER-30',
+        message: 'Akoma Ntoso 3.0（Core v1.0）選択時に version="3.1" 属性が付与されています。',
+      });
+    }
+  } else if (targetVersion === '3.1') {
     issues.push({
       stage: 'schema',
       severity: 'warning',
       code: 'AKN-SCH-VER-31',
       message: 'Akoma Ntoso 3.1（Core v2.0）モードではルート要素に version="3.1" 属性が規定されています。',
     });
-  } else if (targetVersion === '3.0' && verAttr === '3.1') {
-    issues.push({
-      stage: 'schema',
-      severity: 'warning',
-      code: 'AKN-SCH-VER-30',
-      message: 'Akoma Ntoso 3.0（Core v1.0）選択時に version="3.1" 属性が付与されています。',
-    });
   }
 
+  const expectedDocNs = rootNs || AKN_NAMESPACE_30;
   const rootChildren = Array.from(rootEl.children);
   const docTypeEl = rootChildren[0];
   if (!docTypeEl || !VALID_AKN_DOCUMENT_TYPES.has(docTypeEl.localName)) {
@@ -968,37 +1313,80 @@ export function validateAkomaNtosoDetailed(
       code: 'AKN-SCH-DOCTYPE',
       message: `<akomaNtoso> 直下の文書型 <${docTypeEl?.localName ?? 'なし'}> は @@documentType に含まれません（<act> または <doc> 等が必要）。`,
     });
+  } else if (docTypeEl.namespaceURI !== expectedDocNs) {
+    issues.push({
+      stage: 'schema',
+      severity: 'error',
+      code: 'AKN-SCH-DOCTYPE-NS',
+      message: `文書型要素 <${docTypeEl.tagName}> の名前空間（${docTypeEl.namespaceURI ?? 'なし'}）がルート名前空間（${expectedDocNs}）と一致しません。`,
+    });
   }
-  if (rootChildren.length > 2 || (rootChildren.length === 2 && rootChildren[1].localName !== 'components')) {
+
+  if (
+    rootChildren.length > 2 ||
+    (rootChildren.length === 2 &&
+      (rootChildren[1].localName !== 'components' || rootChildren[1].namespaceURI !== expectedDocNs))
+  ) {
     issues.push({
       stage: 'schema',
       severity: 'error',
       code: 'AKN-SCH-ROOT-CHILDREN',
-      message: '<akomaNtoso> 直下は ((@@documentType;), components?) のみ許可されています。',
+      message: '<akomaNtoso> 直下は同一名前空間の ((@@documentType;), components?) のみ許可されています。',
     });
   }
 
   const metaEl = docTypeEl
-    ? Array.from(docTypeEl.children).find((el) => el.localName === 'meta')
+    ? Array.from(docTypeEl.children).find(
+        (el) => el.localName === 'meta' && el.namespaceURI === expectedDocNs
+      )
     : undefined;
   if (!metaEl) {
     issues.push({
       stage: 'schema',
       severity: 'error',
       code: 'AKN-SCH-META-MISSING',
-      message: '必須の <meta> 要素が見つかりません。',
+      message: '必須の <meta> 要素（標準 AKN 名前空間）が見つかりません。',
     });
   } else {
-    checkSequenceOrder(metaEl, META_CHILD_ORDER, 'AKN-SCH-META-ORDER', 'meta', issues);
-    for (const analysisEl of Array.from(metaEl.children).filter((c) => c.localName === 'analysis')) {
-      checkSequenceOrder(analysisEl, ANALYSIS_CHILD_ORDER, 'AKN-SCH-ANALYSIS-ORDER', 'analysis', issues);
+    checkSequenceOrder(metaEl, META_CHILD_ORDER, 'AKN-SCH-META-ORDER', 'meta', expectedDocNs, issues);
+    for (const analysisEl of Array.from(metaEl.children).filter(
+      (c) => c.localName === 'analysis' && c.namespaceURI === expectedDocNs
+    )) {
+      checkSequenceOrder(
+        analysisEl,
+        ANALYSIS_CHILD_ORDER,
+        'AKN-SCH-ANALYSIS-ORDER',
+        'analysis',
+        expectedDocNs,
+        issues
+      );
     }
   }
 
   const allElements = Array.from(parsed.getElementsByTagName('*'));
+  let externalNsWarningCount = 0;
   for (const el of allElements) {
     const ns = el.namespaceURI;
-    if (ns !== AKN_NAMESPACE_30) continue;
+    if (ns !== expectedDocNs) {
+      const isReguladraftProp = ns === REGULADRAFT_NS_31 || ns === REGULADRAFT_NS_30;
+      if (!isReguladraftProp && STANDARD_AKN_STRUCTURAL_NAMES.has(el.localName)) {
+        issues.push({
+          stage: 'schema',
+          severity: 'error',
+          code: 'AKN-SCH-CHILD-NS',
+          message: `要素 <${el.tagName}> は AKN 標準要素名ですが名前空間が "${ns ?? 'なし'}" のため標準要素として検証できません。`,
+        });
+      } else if (!isReguladraftProp && externalNsWarningCount < 5) {
+        externalNsWarningCount += 1;
+        issues.push({
+          stage: 'schema',
+          severity: 'info',
+          code: 'AKN-SCH-EXT-NS',
+          message: `外部名前空間要素 <${el.tagName}>（${ns ?? '名前空間なし'}）が含まれています（内蔵規則の検査対象外）。`,
+        });
+      }
+      continue;
+    }
 
     switch (el.localName) {
       case 'definition': {
@@ -1224,6 +1612,7 @@ export function validateAkomaNtosoDetailed(
     schemaCheckMode: 'built_in_rules_only',
     xsdValidated: false,
     xsdNotice,
+    schemaRuleScopeNote,
     schemaRuleErrors,
     semanticErrors,
     warnings,
@@ -1234,7 +1623,7 @@ export function validateAkomaNtosoDetailed(
 export function validateAkomaNtosoXml(
   xmlText: string,
   doc: LegalDocument,
-  version: AkomaNtosoVersion | '1.0' | '2.0' = '3.1'
+  version: AkomaNtosoVersion | '1.0' | '2.0' | string = '3.1'
 ): XmlValidationIssue[] {
   return validateAkomaNtosoDetailed(xmlText, doc, version).issues;
 }

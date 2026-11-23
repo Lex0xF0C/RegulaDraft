@@ -220,6 +220,12 @@ export default function App() {
   };
 
   const handleRestoreRevision = (revision: DocumentRevision) => {
+    const res = migrateDocument(revision.snapshot);
+    if (!res.ok) {
+      announce(`履歴の復元に失敗しました: ${res.error}`);
+      return;
+    }
+    const restoredDoc = res.doc;
     updateActiveDoc((prev) => {
       const autoSnapshot: DocumentRevision = {
         id: `rev_${Date.now()}_before_restore`,
@@ -229,7 +235,7 @@ export default function App() {
         snapshot: JSON.parse(JSON.stringify(prev)),
       };
       return {
-        ...revision.snapshot,
+        ...restoredDoc,
         id: prev.id,
         revisions: [autoSnapshot, ...(prev.revisions || [])],
         updatedAt: new Date().toISOString(),
@@ -310,7 +316,7 @@ export default function App() {
 
   const handleExportJson = () => {
     const migrated = migrateDocument(activeDoc);
-    const payloadDoc = migrated ? migrated.doc : activeDoc;
+    const payloadDoc = migrated.ok ? migrated.doc : activeDoc;
     const blob = new Blob([JSON.stringify(payloadDoc, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
@@ -894,7 +900,12 @@ export default function App() {
         initialMode={addDialogMode}
         onClose={() => setAddDialogOpen(false)}
         onAddDocument={(added, msg) => {
-          const migrated = migrateDocument(added)?.doc ?? added;
+          const res = migrateDocument(added);
+          if (!res.ok) {
+            announce(res.error);
+            return;
+          }
+          const migrated = res.doc;
           setStorageError(null);
           setDocuments((prev) => [migrated, ...prev]);
           setActiveDocId(migrated.id);

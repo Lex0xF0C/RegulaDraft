@@ -10,12 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 - Akoma Ntoso 3.0 / 3.1 XML の安全インポート（往復変換基盤）を追加し、`<!DOCTYPE`/`<!ENTITY` を拒否したうえで未対応標準要素・外部名前空間要素を破棄せず `preservedXmlFragments` へ保持し、取込前の検証プレビューを表示するようにした。
 - 公開出力スタジオに「全件バックアップ保存」を追加し、「規程を追加・取込」から単体 JSON および全件バックアップ JSON の両方を復元できるようにした。
-- 今後の段階的改善計画（Phase 2 以降の仕様）をリポジトリ直下の `IMPROVEMENT_PLAN.md` として記録した。
+- 今後の段階的改善計画（Phase 2 以降の仕様およびピアレビュー P3 拡張検討事項）をリポジトリ直下の `IMPROVEMENT_PLAN.md` として記録した。
+- **[AKN output]** 段落・号のインライン XML ツリー（`inlineNodes` / `inlineSnapshotText`）を `ParagraphNode` / `ItemNode` 上に直接保持する仕組みを追加し、本文未編集時はインライン要素・属性をそのまま再出力するようにした。
 
 ### Changed
 - **[Data compatibility]** `LegalDocument` に `schemaVersion`（現在値 `2`）および Phase 2 以降のガバナンスデータ基盤型・`preservedXmlFragments` を追加し、起動時の非破壊自動マイグレーションと `localStorage` 破損時の退避保護・復旧バナーを実装した（既存 v1 データは起動時・JSON読込時に自動で v2 互換へ補完される）。
+- **[Data compatibility]** 現行より新しい `schemaVersion`（`> 2`）の JSON・改版スナップショットについてダウングレードによるデータ損失を防ぐため読み込みを明示拒否し、`validateLegalDocument()` による構造検証を実装した。
 - **[AKN output]** UI および内部バージョン表記を `AKN 3.1 (Core v2.0 プロファイル)` / `AKN 3.0 (Core v1.0 プロファイル)` へ統一し、旧 `<regulation>` 表記を撤去、`schemaVersion` や `preservedXmlFragments` を `<proprietary>` へ出力するようにした。
-- **[AKN output]** Akoma Ntoso XML 検証を「第1段階: XML構文」「第2段階: 内蔵構造規則（`akomantoso30.xml` 準拠の純 TypeScript ルール）」「第3段階: 意味・参照整合」の3段階へ拡張し、公式 XSD バリデータによる照合は未実施である旨を画面上に明示した。
+- **[AKN output]** Akoma Ntoso XML の検証表示を「① XML構文」「② 内蔵構造規則（抜粋ルール）」「③ 公式 XSD 照合（未検証）」「④ 意味・参照整合」の4区分へ整理し、内蔵規則の対象範囲を画面上に明示した。
+- **[AKN output]** `parseAkomaNtosoXmlToDocument` および `validateAkomaNtosoDetailed` で名前空間と `version` 属性を厳格化し、仕様書記載の `.../ns/akn/3.1` については警告付き互換読込（再出力時は `.../ns/akn/3.0`）を許可し、非対応の `version` 指定はエラーとして拒否するようにした。
 - GitHub Actions（`npm ci`）のビルド運用に合わせるため `package-lock.json` を生成し、`bun.lock` を削除した。
 - **[AKN output]** Akoma Ntoso 3.0/3.1 スキーマ（`akomantoso30.xml`）との整合性を高めるため、ルート要素を `<act>` に統一し、`<meta>`・`<analysis>` 内の要素順修正、`eId`（`<definition>`・`<mapping>`・`<heading>`・`<content>`・インライン意味タグ等）および `<references>` 参照先の補完、箇条書きの `<blockList>`/`<item>` 化、附則の `<transitional>` 化、別表（v2.0）の `<body>` 内 `<schedule>` 化を実施した。
 
@@ -25,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - 添付資料・検証用の一時ディレクトリ `public/` を削除した（計画書の未実装部分は `IMPROVEMENT_PLAN.md` へ移行）。
 
 ### Fixed
+- **[AKN output]** インライン要素を本文保持と `preservedXmlFragments` の双方へ二重記録・二重出力していた問題、および `<body>`/`<container>`/`<conclusions>` 内の未対応 XML 断片が元位置へ復元されず `<proprietary>` に滞留していた問題を修正した（復元不可・親要素削除済みの断片のみ `<proprietary>` へ退避）。
 
 ### Security
 - **[External communication]** `index.html` からの Google Fonts 実行時読み込みを廃止し、OS 標準のシステム日本語フォントへのフォールバックに切り替えた。

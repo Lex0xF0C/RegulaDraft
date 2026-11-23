@@ -58,11 +58,13 @@ Akoma Ntoso を採用するという特色を維持しつつ、その構造化�
 ### 3.1 Phase 2：セキュリティ要求事項の構造化（最優先）
 - **文書構造レイヤー**（Akoma Ntoso の条・項・号）と **セキュリティ意味レイヤー**（条文に紐付く `SecurityRequirement`）の2層構造を採用する。
 - `SecurityRequirement` は一意な `ruleId`（例: `SEC-VUL-001`）、規範種別（`obligation | prohibition | permission`）、実施主体、対象範囲、行為、発動条件、定量的な期限・頻度（数値・単位・比較条件・起算点）、例外条件、承認ロール、証跡、検証方法、関連リスク/統制 ID、根拠条文 ID、ステータスを保持する。
+- **期限・頻度モデル（`StructuredDurationThreshold`）の拡張検討事項（ピアレビュー P3 指摘）**: Phase 2 実装時には現行の `{ value, unit, operator, trigger }` に加え、実務上の営業日/暦日・起算種別・絶対日時・タイムゾーン差異を扱えるよう、`calendarType?: 'calendar' | 'business'`、`triggerType?: 'relative' | 'absolute'`、`absoluteDateTime?: string`、`timezone?: string` 等の追加を検討する。
 - `StructuredEditor` に「セキュリティ要求事項」編集タブを追加し、1条文に複数要求事項を登録できるようにする。
 - `src/utils/legalRuleML.ts` の正規表現抽出（`ExtractedLegalRule`）は**自動抽出候補**として維持し、エンジニアが確認・採用した正式な `SecurityRequirement` からのみ確定的な LegalRuleML を出力する。
 
 ### 3.2 Phase 3：リスク・統制・外部標準マッピング（高優先度）
 - `SecurityRisk`、`SecurityControl`、および `SecurityRequirement` の多対多関連付けを実装する。
+- **文書横断の共通統制カタログ化（ピアレビュー P3 指摘）**: 現行の `LegalDocument` 単位保持に加え、複数規程間で同一の統制・リスク・証跡（`SecurityControl` / `SecurityRisk`）を重複なく参照できるよう、規程群レベル（Suite 全体または独立コレクション）での共通統制レジストリ・参照解決の導入を検討する。
 - NIST CSF 2.0、ISO/IEC 27001:2022、CIS Controls v8 等のフレームワークバージョン管理付きマッピングと未対応・重複状況の可視化（統制カバレッジダッシュボード、`suiteGraph.ts` の拡張）を提供する。
 - 適用範囲（情報資産、サーバー、クラウド、SaaS、委託先、本番/開発/検証環境等）の分類を構造化する（CMDB 本体は別システム想定）。
 
