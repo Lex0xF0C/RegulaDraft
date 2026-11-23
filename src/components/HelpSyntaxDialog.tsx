@@ -99,7 +99,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
                 4. 現行版保持・新旧対照表の自動生成
               </span>
               <p className="text-muted text-[11px] mt-0.5">
-                「改正を開始」で現行版を自動スナップショット保存し、「④ 新旧対照・出力」画面で新旧対照表（印刷HTML・CSV）・AKN 3.1 XMLを一貫生成します。
+                「改正を開始」で現行版を自動スナップショット保存し、「④ 新旧対照・出力」画面で新旧対照表（印刷HTML・CSV）・Akoma Ntoso XML（互換プロファイル）を一貫生成します。
               </p>
             </div>
           </div>
@@ -135,8 +135,8 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
               <strong>社内規程・ガイドライン対応</strong>: 一般企業で標準的な <code>(1)</code>・<code>ア</code>・<code>①</code> 形式や、要綱・通達で好まれるピリオド形式（<code>1.</code> / <code>1-2.</code>）にもワンクリックで切り替えられます。
             </li>
             <li>
-              <strong>XML出力標準 — Akoma Ntoso 3.1 (Core v2.0) &amp; 3.0 (Core v1.0)（プロトタイプ）</strong>:
-              社内規程のXML標準は OASIS Akoma Ntoso に一本化しています。ルート要素 <code>&lt;act&gt;</code>、属性 <code>version="3.1"</code>、和暦属性（<code>calName="Japanese Imperial"</code>）、定義語・機能役割連携（<code>&lt;analysis&gt;</code> / <code>refersTo</code>）、HTML準拠 <code>&lt;thead&gt;</code> / <code>&lt;tbody&gt;</code> 表構造、<code>&lt;schedule&gt;</code>・<code>&lt;transitional&gt;</code> をサポート（AKN 3.0 / Core v1.0 切替および AKN XML 再読込・3段階静的チェック対応。公式 XSD 照合は未実施）。
+              <strong>XML出力標準 — Akoma Ntoso 3.1 (Core v2.0 互換プロファイル・3.0 名前空間) &amp; 3.0 (Core v1.0)（プロトタイプ）</strong>:
+              社内規程のXML標準は OASIS Akoma Ntoso に一本化しています。ルート要素 <code>&lt;act&gt;</code>、属性 <code>version="3.1"</code>、和暦属性（<code>calName="Japanese Imperial"</code>）、定義語・機能役割連携（<code>&lt;analysis&gt;</code> / <code>refersTo</code>）、HTML準拠 <code>&lt;thead&gt;</code> / <code>&lt;tbody&gt;</code> 表構造、<code>&lt;schedule&gt;</code>・<code>&lt;transitional&gt;</code> を出力します（出力名前空間は <code>.../ns/akn/3.0</code> 固定であり、正式な <code>.../ns/akn/3.1</code> 準拠・公式 XSD 照合は未実施。AKN 3.0 切替・AKN XML 再読込・4区分検証表示対応）。
             </li>
             <li>
               <strong>条文作成アシスト（表現・表記チェック）</strong>:

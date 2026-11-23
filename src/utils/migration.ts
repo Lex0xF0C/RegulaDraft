@@ -19,6 +19,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export const MAX_INLINE_XML_DEPTH = 32;
 export const MAX_REVISION_DEPTH = 2;
+export const MAX_PROVISION_DEPTH = 10;
+export const MAX_ITEM_DEPTH = 10;
 
 const VALID_XML_QNAME_RE = /^[A-Za-z_][A-Za-z0-9._-]*(?::[A-Za-z_][A-Za-z0-9._-]*)?$/;
 const VALID_XML_ATTR_NAME_RE = /^[A-Za-z_:][A-Za-z0-9._:-]*$/;
@@ -95,14 +97,17 @@ function validateInlineFields(raw: Record<string, unknown>, path: string): strin
   return null;
 }
 
-function validateItemNode(raw: unknown, path: string): string | null {
+function validateItemNode(raw: unknown, path: string, depth = 0): string | null {
+  if (depth > MAX_ITEM_DEPTH) {
+    return `${path}: 号の階層ネストが許容深度(${MAX_ITEM_DEPTH})を超えています。`;
+  }
   if (!isRecord(raw)) return `${path}: 号データがオブジェクトではありません。`;
   if (typeof raw.content !== 'string') return `${path}: 号の本文(content)が文字列ではありません。`;
   const inlineErr = validateInlineFields(raw, path);
   if (inlineErr) return inlineErr;
   if (!Array.isArray(raw.children)) return `${path}: 子項目(children)が配列ではありません。`;
   for (let i = 0; i < raw.children.length; i += 1) {
-    const err = validateItemNode(raw.children[i], `${path}.children[${i}]`);
+    const err = validateItemNode(raw.children[i], `${path}.children[${i}]`, depth + 1);
     if (err) return err;
   }
   return null;
@@ -115,7 +120,7 @@ function validateParagraphNode(raw: unknown, path: string): string | null {
   if (inlineErr) return inlineErr;
   if (!Array.isArray(raw.items)) return `${path}: 号配列(items)が配列ではありません。`;
   for (let i = 0; i < raw.items.length; i += 1) {
-    const err = validateItemNode(raw.items[i], `${path}.items[${i}]`);
+    const err = validateItemNode(raw.items[i], `${path}.items[${i}]`, 0);
     if (err) return err;
   }
   return null;
@@ -132,7 +137,10 @@ function validateArticleNode(raw: unknown, path: string): string | null {
   return null;
 }
 
-function validateProvisionNode(raw: unknown, path: string): string | null {
+function validateProvisionNode(raw: unknown, path: string, depth = 0): string | null {
+  if (depth > MAX_PROVISION_DEPTH) {
+    return `${path}: 条文・区分の階層ネストが許容深度(${MAX_PROVISION_DEPTH})を超えています。`;
+  }
   if (!isRecord(raw)) return `${path}: 条文構成要素がオブジェクトではありません。`;
   if (raw.kind === 'article') {
     return validateArticleNode(raw, path);
@@ -144,7 +152,7 @@ function validateProvisionNode(raw: unknown, path: string): string | null {
     if (typeof raw.title !== 'string') return `${path}: 区分見出し(title)が文字列ではありません。`;
     if (!Array.isArray(raw.children)) return `${path}: 子要素(children)が配列ではありません。`;
     for (let i = 0; i < raw.children.length; i += 1) {
-      const err = validateProvisionNode(raw.children[i], `${path}.children[${i}]`);
+      const err = validateProvisionNode(raw.children[i], `${path}.children[${i}]`, depth + 1);
       if (err) return err;
     }
     return null;

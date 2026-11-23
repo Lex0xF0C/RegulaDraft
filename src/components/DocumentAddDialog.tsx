@@ -729,7 +729,7 @@ export function DocumentAddDialog({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-[11px]">
                           {aknPendingImport.report.sourceFormat === 'akn_3_1'
-                            ? 'AKN 3.1 (Core v2.0)'
+                            ? 'AKN 3.1 (Core v2.0 互換プロファイル)'
                             : 'AKN 3.0 (Core v1.0)'}
                         </span>
                         {aknPendingImport.report.detectedVersionAttr && (

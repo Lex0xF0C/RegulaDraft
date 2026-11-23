@@ -731,6 +731,7 @@ export function serializeToAkomaNtoso(
 
   if (isV31) {
     lines.push(
+      '<!-- RegulaDraft AKN 3.1 (Core v2.0 互換プロファイル / 3.0 名前空間 .../ns/akn/3.0) プロトタイプ出力: 正式な .../ns/akn/3.1 準拠および公式 XSD 照合は未実施 -->',
       `<akomaNtoso xmlns="${AKN_NAMESPACE_30}"`,
       '            version="3.1"',
       `            xmlns:reguladraft="${REGULADRAFT_NS_31}">`
@@ -929,7 +930,7 @@ export function serializeToAkomaNtoso(
   lines.push('      <proprietary source="#reguladraft">');
   lines.push(
     `        <reguladraft:aknStandardVersion>${
-      isV31 ? '3.1 (OASIS Core v2.0)' : '3.0 (OASIS Core v1.0)'
+      isV31 ? '3.1 (Core v2.0 compat profile / ns/akn/3.0)' : '3.0 (OASIS Core v1.0)'
     }</reguladraft:aknStandardVersion>`
   );
   lines.push(`        <reguladraft:schemaVersion>${doc.schemaVersion ?? CURRENT_SCHEMA_VERSION}</reguladraft:schemaVersion>`);
@@ -1319,7 +1320,7 @@ export function validateAkomaNtosoDetailed(
         stage: 'schema',
         severity: 'warning',
         code: 'AKN-SCH-VER-MISMATCH',
-        message: `AKN 3.1 プロファイル対象に対して version="${verAttr}" が指定されています。`,
+        message: `AKN 3.1（Core v2.0 互換プロファイル）対象に対して version="${verAttr}" が指定されています。`,
       });
     } else if (targetVersion === '3.0' && parsedVerAttr === '3.1') {
       issues.push({
@@ -1334,7 +1335,7 @@ export function validateAkomaNtosoDetailed(
       stage: 'schema',
       severity: 'warning',
       code: 'AKN-SCH-VER-31',
-      message: 'Akoma Ntoso 3.1（Core v2.0）モードではルート要素に version="3.1" 属性が規定されています。',
+      message: 'AKN 3.1（Core v2.0 互換プロファイル）モードではルート要素に version="3.1" 属性を規定しています。',
     });
   }
 

@@ -8,7 +8,7 @@
 
 | フェーズ | 主な内容 | 状態 |
 | :--- | :--- | :--- |
-| **Phase 1：データ基盤・AKN整備** | AKN 3.0/3.1 バージョン表記・仕様分離、3段階静的検証（構文・内蔵構造規則・意味/参照）＋XSD未実施明示、`schemaVersion` と非破壊移行、Phase 2以降のセキュリティ型土台、AKN XML インポート（未対応要素保持・損失警告） | **実装対象（[Unreleased]）** |
+| **Phase 1：データ基盤・AKN整備** | AKN 3.0 / AKN 3.1 (Core v2.0 互換プロファイル・3.0 名前空間) の明示分離、4区分検証（構文・内蔵構造規則・XSD未実施明示・意味/参照）、`schemaVersion` と非破壊移行・再帰深度制限、Phase 2以降のセキュリティ型土台、AKN XML 往復保持、Node 標準テスト（`npm test`） | **完了（[Unreleased]・受入テスト確認済み）** |
 | **Phase 2：要求事項策定機能** | `SecurityRequirement` 編集 UI、条文と要求事項の1対多紐付け、`ExtractedLegalRule` 候補からの手動採用、正式要求事項からの LegalRuleML 生成・AKN 独自拡張出力 | 未実装（次期予定） |
 | **Phase 3：統制・リスク管理** | `SecurityRisk` / `SecurityControl` 管理、多対多マッピング、NIST CSF 2.0 / ISO/IEC 27001:2022 / CIS Controls 対応付け、適用範囲分類、統制カバレッジダッシュボード | 未実装 |
 | **Phase 4：運用・ガバナンス** | `ExceptionRecord`（例外・期限切れ検知）、RACI 責任分担、`Implementation` / `EvidenceDefinition` / `Assessment`、定期レビュー管理 | 未実装 |
@@ -99,12 +99,12 @@ Akoma Ntoso を採用するという特色を維持しつつ、その構造化�
 
 ## 5. 各フェーズの完了条件（受入基準）
 
-### Phase 1：データ基盤・AKN整備
-- AKN 3.0 と 3.1 の仕様・UI 表記を混同しない。
+### Phase 1：データ基盤・AKN整備（完了・Phase 2 実装開始可能）
+- AKN 3.0 と AKN 3.1（Core v2.0 互換プロファイル・3.0 名前空間 `.../ns/akn/3.0` + `version="3.1"`）の仕様・UI 表記・出力コメントを明確化し、正式な `.../ns/akn/3.1` XSD 照合は Phase 5 とした。
 - 第1段階（構文）・第2段階（内蔵構造規則 / XSD 未実施明示）・第3段階（意味・参照整合）の検証を分離する。
 - AKN 標準要素と RegulaDraft 独自拡張（`<proprietary>` 配下等）を区別する。
-- 既存の `localStorage` JSON データを破壊せず `schemaVersion` へ自動移行できる。
-- XML インポート時に未対応要素を無断破棄せず `preservedXmlFragments` として保持し、損失・警告を明示する。
+- 既存の `localStorage` JSON データを破壊せず `schemaVersion` へ自動移行し、将来バージョンや不正ネスト深度（改版・条文区分・号・インライン XML）を拒否できる。
+- XML インポート時に未対応要素を無断破棄せず `preservedXmlFragments` / `inlineNodes` として保持し、損失・警告を明示する。
 
 ### Phase 2〜4（将来フェーズ）
 - **Phase 2**: 1条文への複数 `SecurityRequirement` 紐付け、規範種別/主体/対象/行為/条件/定量期限管理、自動抽出候補と正式データの分離、JSON 保存復元、LegalRuleML への正式要求事項反映。

@@ -517,7 +517,7 @@ export function PublishStudioView({
                           : 'text-muted hover:text-foreground'
                       }`}
                     >
-                      AKN 3.1 (Core v2.0 プロファイル)
+                      AKN 3.1 (Core v2.0 互換プロファイル・3.0 名前空間)
                     </button>
                     <button
                       type="button"
@@ -528,7 +528,7 @@ export function PublishStudioView({
                           : 'text-muted hover:text-foreground'
                       }`}
                     >
-                      AKN 3.0 (Core v1.0 プロファイル)
+                      AKN 3.0 (Core v1.0)
                     </button>
                   </div>
                 </div>
@@ -584,7 +584,7 @@ export function PublishStudioView({
                   onClick={() =>
                     handleCopy(
                       aknXml,
-                      `Akoma Ntoso ${aknVersion === '3.1' ? '3.1 (Core v2.0)' : '3.0 (Core v1.0)'} XML`
+                      `Akoma Ntoso ${aknVersion === '3.1' ? '3.1 (Core v2.0 互換プロファイル・3.0 名前空間)' : '3.0 (Core v1.0)'} XML`
                     )
                   }
                 >
@@ -643,7 +643,7 @@ export function PublishStudioView({
                   <>
                     <span className="font-semibold text-primary flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5" />
-                      AKN 3.1 (Core v2.0 互換プロファイル):
+                      AKN 3.1 (Core v2.0 互換プロファイル・3.0 名前空間 / 正式 3.1 XSD 未照合):
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
                       xmlns=&quot;.../ns/akn/3.0&quot; + version=&quot;3.1&quot;

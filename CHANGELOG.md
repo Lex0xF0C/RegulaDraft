@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - 公開出力スタジオに「全件バックアップ保存」を追加し、「規程を追加・取込」から単体 JSON および全件バックアップ JSON の両方を復元できるようにした。
 - 今後の段階的改善計画（Phase 2 以降の仕様およびピアレビュー P3 拡張検討事項）をリポジトリ直下の `IMPROVEMENT_PLAN.md` として記録した。
 - **[AKN output]** 段落・号のインライン XML ツリー（`inlineNodes` / `inlineSnapshotText`）を `ParagraphNode` / `ItemNode` 上に直接保持する仕組みを追加し、本文未編集時はインライン要素・属性をそのまま再出力するようにした。
+- 外部依存を増やさずに Node.js 22 標準テストランナー（`node --test` / `npm test`）で実行できる Phase 1 受入テストスイート（`schemaVersion` 移行・将来版拒否・各階層の再帰深度制限・混合コンテンツ空白保持・未対応 XML 往復変換・AKN 3.0/3.1 互換プロファイル検証）を追加した。
 
 ### Changed
 - **[Data compatibility]** `LegalDocument` に `schemaVersion`（現在値 `2`）および Phase 2 以降のガバナンスデータ基盤型・`preservedXmlFragments` を追加し、起動時の非破壊自動マイグレーションと `localStorage` 破損時の退避保護・復旧バナーを実装した（既存 v1 データは起動時・JSON読込時に自動で v2 互換へ補完される）。
@@ -26,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **[Data compatibility]** `migrateDocument()` の改版履歴再帰に深度制限（最大深度 2）を追加し、`validateLegalDocument()` と統一して過度に深いネストや不正な全件バックアップ `schemaVersion`（非整数・1未満等）を `invalid_structure` として拒否するようにした。
 - **[AKN output]** 公開出力スタジオおよび `README.md` に、AKN 3.1 (Core v2.0 互換プロファイル) における名前空間（`.../ns/akn/3.0`）・`version="3.1"` 属性・Core v2.0 拡張要素の仕様上の位置付けを明記した。
 - 新規版スナップショット保存時に `snapshot` 内の入れ子 `revisions` を除外し、履歴保存の肥大化を防ぐようにした。
+- **[Data compatibility]** `validateLegalDocument()` に条文・区分階層（`MAX_PROVISION_DEPTH = 10`）および号階層（`MAX_ITEM_DEPTH = 10`）の再帰深度制限を追加し、過度に深いネストを構造検証エラーとして安全に拒否するようにした。
+- **[AKN output]** AKN 3.1 モードの位置付けを「Core v2.0 互換プロファイル・3.0 名前空間（正式な `.../ns/akn/3.1` 準拠および公式 XSD 照合は未実施）」として明確化し、出力 XML 先頭コメント・`<reguladraft:aknStandardVersion>`・UI（出力スタジオ／規程追加モーダル／ヘルプ）・`README.md` の表記を統一した。
+- `IMPROVEMENT_PLAN.md` の Phase 1 ステータスを受入テスト確認済みの「完了」へ更新した。
 
 ### Deprecated
 
