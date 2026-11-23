@@ -134,7 +134,7 @@ npm run preview   # Preview the build output locally
 
 - **The XSD is normative.** If the explanatory document (Part 2 specification) and the XSD disagree, the XSD wins (as stated in the specification's Annex A).
 - The app's AKN output is a **prototype implementation** and must not claim full conformance. When writing "conforms" or "supports" in the README, UI, or CHANGELOG, limit it to what was actually verified.
-- Terminology mapping: "AKN 2.0" in the UI = OASIS Akoma Ntoso Core v2.0 (schema version AKN 3.1); "AKN 1.0" = Core v1.0 (AKN 3.0). Do not change this mapping on your own.
+- Terminology mapping: the UI labels schema profiles as `AKN 3.1 (Core v2.0)` and `AKN 3.0 (Core v1.0)` (mapping directly to `AkomaNtosoVersion = '3.1' | '3.0'`; legacy identifiers `'2.0'` / `'1.0'` normalize to `'3.1'` / `'3.0'`). Keep this mapping aligned between UI and serializers.
 - **Known open question**: The specification's Conformance clause names the namespace `.../ns/akn/3.1`, while the XSD in hand and the serializer (`src/utils/xmlAkomaNtoso.ts`) use `.../ns/akn/3.0` combined with `version="3.1"`. **Agents must not change the namespace unilaterally.** If you believe a change is needed, cite the relevant XSD lines and ask a human.
 - When adding or changing output elements or attributes, confirm that they exist in the reference schema and check content order and required attributes. Mark anything you could not confirm as "unverified".
 - Always escape values (via `escapeXml` or equivalent) when generating XML; never concatenate unescaped values into markup.

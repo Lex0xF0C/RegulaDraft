@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   CheckCircle2,
   FilePlus2,
   FileText,
@@ -11,12 +12,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createBlankDocument } from '../data/seedDocuments';
-import type { LegalDocument, StyleConfig } from '../types/legal';
+import type { LegalDocument, StyleConfig, XmlImportReport } from '../types/legal';
 import {
   type EGovLawListItem,
   fetchEGovLawList,
   fetchEGovLawXml,
 } from '../utils/egovApi';
+import { parseJsonImportPayload } from '../utils/migration';
 import { STYLE_PRESETS } from '../utils/numbering';
 import {
   DOCUMENT_CATEGORY_PRESETS,
@@ -28,6 +30,7 @@ import {
   SAMPLE_LEGACY_REGULATION_TEXT,
   parseRegulationTextToDocument,
 } from '../utils/textRegulationParser';
+import { isAkomaNtosoXml, parseAkomaNtosoXmlToDocument } from '../utils/xmlAkomaNtosoImport';
 import { parseEGovXmlToDocument } from '../utils/xmlEGov';
 import { Button, Field, inputClassName, selectClassName } from './ui';
 
@@ -39,6 +42,7 @@ interface DocumentAddDialogProps {
   initialMode?: AddDocumentMode;
   onClose: () => void;
   onAddDocument: (doc: LegalDocument, initialMessage?: string) => void;
+  onRestoreSuiteBackup?: (docs: LegalDocument[], message?: string) => void;
 }
 
 export function DocumentAddDialog({
@@ -47,6 +51,7 @@ export function DocumentAddDialog({
   initialMode = 'text_import',
   onClose,
   onAddDocument,
+  onRestoreSuiteBackup,
 }: DocumentAddDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<AddDocumentMode>(initialMode);
@@ -88,7 +93,7 @@ export function DocumentAddDialog({
   const resolvedNewCategory =
     newCategory === '__custom__' ? newCustomCategory.trim() || '個別規程' : newCategory;
 
-  // --- Mode 3: e-Gov / XML / JSON ---
+  // --- Mode 3: e-Gov / Akoma Ntoso XML / JSON ---
   const [xmlSubMode, setXmlSubMode] = useState<'file' | 'api'>('file');
   const [egovCategory, setEgovCategory] = useState<'1' | '2' | '3' | '4'>('2');
   const [egovQuery, setEgovQuery] = useState('');
@@ -97,6 +102,10 @@ export function DocumentAddDialog({
   const [loadingLawId, setLoadingLawId] = useState<string | null>(null);
   const [pasteXml, setPasteXml] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [aknPendingImport, setAknPendingImport] = useState<{
+    doc: LegalDocument;
+    report: XmlImportReport;
+  } | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -105,6 +114,7 @@ export function DocumentAddDialog({
       setMode(initialMode);
       dialog.showModal();
       setErrorMsg(null);
+      setAknPendingImport(null);
     } else if (!open && dialog.open) {
       dialog.close();
     }
@@ -260,29 +270,66 @@ export function DocumentAddDialog({
     }
   };
 
+  const processXmlTextImport = (xmlText: string) => {
+    if (isAkomaNtosoXml(xmlText)) {
+      const result = parseAkomaNtosoXmlToDocument(xmlText);
+      setAknPendingImport(result);
+      return;
+    }
+    const parsedDoc = parseEGovXmlToDocument(xmlText);
+    onAddDocument(parsedDoc, `XMLから「${parsedDoc.meta.title}」を取り込みました。`);
+    setPasteXml('');
+    onClose();
+  };
+
+  const handleConfirmAknImport = () => {
+    if (!aknPendingImport) return;
+    const { doc, report } = aknPendingImport;
+    const fragMsg =
+      report.preservedFragmentsCount > 0
+        ? `（未対応XML断片 ${report.preservedFragmentsCount}件保持）`
+        : '';
+    onAddDocument(
+      doc,
+      `Akoma Ntoso XMLから「${doc.meta.title}」（${report.importedArticlesCount}条${fragMsg}）を取り込みました。`
+    );
+    setAknPendingImport(null);
+    setPasteXml('');
+    onClose();
+  };
+
   const handleFileUpload = async (file: File | undefined) => {
     if (!file) return;
     setErrorMsg(null);
+    setAknPendingImport(null);
     try {
       const text = await file.text();
-      if (file.name.endsWith('.json')) {
-        const parsed = JSON.parse(text) as LegalDocument;
-        if (!parsed.meta || !Array.isArray(parsed.provisions)) {
-          throw new Error('有効な RegulaDraft JSON 形式ではありません。');
+      if (file.name.toLowerCase().endsWith('.json')) {
+        const res = parseJsonImportPayload(text);
+        if (!res.ok) {
+          throw new Error(res.error);
         }
+        if (res.kind === 'suite' && onRestoreSuiteBackup) {
+          onRestoreSuiteBackup(
+            res.documents,
+            `全件バックアップJSONから ${res.documents.length}件の文書を追加復元しました。`
+          );
+          onClose();
+          return;
+        }
+        const firstDoc = res.documents[0];
         onAddDocument(
           {
-            ...parsed,
+            ...firstDoc,
             id: `doc_${Math.random().toString(36).slice(2, 10)}`,
             updatedAt: new Date().toISOString(),
           },
-          `JSONから「${parsed.meta.title}」を取り込みました。`
+          `JSONから「${firstDoc.meta.title}」を取り込みました。`
         );
-      } else {
-        const parsedDoc = parseEGovXmlToDocument(text);
-        onAddDocument(parsedDoc, `XMLから「${parsedDoc.meta.title}」を取り込みました。`);
+        onClose();
+        return;
       }
-      onClose();
+      processXmlTextImport(text);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'ファイルの読み込みに失敗しました。');
     }
@@ -290,11 +337,9 @@ export function DocumentAddDialog({
 
   const handleImportPastedXml = () => {
     setErrorMsg(null);
+    setAknPendingImport(null);
     try {
-      const parsedDoc = parseEGovXmlToDocument(pasteXml);
-      onAddDocument(parsedDoc, `XMLから「${parsedDoc.meta.title}」を取り込みました。`);
-      setPasteXml('');
-      onClose();
+      processXmlTextImport(pasteXml);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'XMLの解析に失敗しました。');
     }
@@ -348,7 +393,7 @@ export function DocumentAddDialog({
           onClick={() => setMode('xml_egov')}
         >
           <Globe className="w-3.5 h-3.5" />
-          参照法令(e-Gov) / JSON読込
+          AKN XML / e-Gov / JSON読込
         </Button>
       </div>
 
@@ -674,37 +719,113 @@ export function DocumentAddDialog({
 
             {xmlSubMode === 'file' ? (
               <div className="space-y-4">
-                <Field label="RegulaDraft JSON（.json）または 参照用 e-Gov 法令XML（.xml）を選択">
-                  <label className="flex items-center justify-center gap-2 border border-dashed border-border rounded-control p-4 bg-background hover:border-primary cursor-pointer text-xs text-muted">
-                    <Upload className="w-4 h-4 text-primary" />
-                    <span>ファイルを選択してブラウザ内で読み込み</span>
-                    <input
-                      type="file"
-                      accept=".xml,.json,application/xml,application/json"
-                      className="sr-only"
-                      onChange={(e) => handleFileUpload(e.target.files?.[0])}
-                    />
-                  </label>
-                </Field>
+                {aknPendingImport ? (
+                  <div className="p-3.5 rounded-control border border-primary/40 bg-primary/5 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-semibold text-foreground">
+                        <CheckCircle2 className="w-4 h-4 text-valid" />
+                        <span>Akoma Ntoso XML 解析・検証プレビュー: {aknPendingImport.doc.meta.title}</span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-[11px]">
+                        {aknPendingImport.report.sourceFormat === 'akn_3_1'
+                          ? 'AKN 3.1 (Core v2.0)'
+                          : 'AKN 3.0 (Core v1.0)'}
+                      </span>
+                    </div>
 
-                <Field label="または 参照用の日本法令XML（<Law>...</Law>）を直接貼り付け">
-                  <textarea
-                    rows={6}
-                    value={pasteXml}
-                    onChange={(e) => setPasteXml(e.target.value)}
-                    placeholder="<?xml version='1.0' encoding='UTF-8'?><Law ...>...</Law>"
-                    className={`${inputClassName} font-mono text-xs`}
-                  />
-                </Field>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="p-2 rounded bg-background border border-border">
+                        <div className="text-[10px] text-muted">取込条文数</div>
+                        <div className="text-sm font-semibold tabular-nums">
+                          {aknPendingImport.report.importedArticlesCount}条
+                        </div>
+                      </div>
+                      <div className="p-2 rounded bg-background border border-border">
+                        <div className="text-[10px] text-muted">章・節等</div>
+                        <div className="text-sm font-semibold tabular-nums">
+                          {aknPendingImport.report.importedContainersCount}区分
+                        </div>
+                      </div>
+                      <div className="p-2 rounded bg-background border border-border">
+                        <div className="text-[10px] text-muted">主体・用語定義</div>
+                        <div className="text-sm font-semibold tabular-nums">
+                          {aknPendingImport.report.importedEntitiesCount}件
+                        </div>
+                      </div>
+                      <div className="p-2 rounded bg-background border border-border">
+                        <div className="text-[10px] text-muted">未対応XML保持</div>
+                        <div className="text-sm font-semibold tabular-nums">
+                          {aknPendingImport.report.preservedFragmentsCount}断片
+                        </div>
+                      </div>
+                    </div>
 
-                <div className="flex justify-end gap-2">
-                  <Button tone="quiet" onClick={onClose}>
-                    キャンセル
-                  </Button>
-                  <Button disabled={!pasteXml.trim()} onClick={handleImportPastedXml}>
-                    貼り付けたXMLを参照取込
-                  </Button>
-                </div>
+                    {aknPendingImport.report.warnings.length > 0 && (
+                      <div className="p-2.5 rounded bg-background border border-border space-y-1">
+                        <div className="font-semibold text-accent flex items-center gap-1">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          変換・保持に関する確認事項 ({aknPendingImport.report.warnings.length}件)
+                        </div>
+                        <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-muted max-h-28 overflow-y-auto">
+                          {aknPendingImport.report.warnings.map((w, i) => (
+                            <li key={i}>{w}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-muted">
+                      編集対象外の標準要素・外部名前空間要素は破棄せず、再出力時に復元できるよう{' '}
+                      <code>preservedXmlFragments</code> へ退避保持します（公式 XSD 照合は未実施、内蔵規則による構造確認済み）。
+                    </p>
+
+                    <div className="flex justify-end gap-2 pt-1">
+                      <Button size="sm" tone="quiet" onClick={() => setAknPendingImport(null)}>
+                        別のXMLを選び直す
+                      </Button>
+                      <Button size="sm" tone="primary" onClick={handleConfirmAknImport}>
+                        この Akoma Ntoso 文書を取り込む
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <Field label="Akoma Ntoso XML（.xml）・e-Gov 法令XML（.xml）・RegulaDraft JSON（単体／全件バックアップ .json）を選択">
+                      <label className="flex items-center justify-center gap-2 border border-dashed border-border rounded-control p-4 bg-background hover:border-primary cursor-pointer text-xs text-muted">
+                        <Upload className="w-4 h-4 text-primary" />
+                        <span>ファイルを選択してブラウザ内で読み込み</span>
+                        <input
+                          type="file"
+                          accept=".xml,.json,application/xml,application/json"
+                          className="sr-only"
+                          onChange={(e) => {
+                            void handleFileUpload(e.target.files?.[0]);
+                            e.currentTarget.value = '';
+                          }}
+                        />
+                      </label>
+                    </Field>
+
+                    <Field label="または Akoma Ntoso XML（<akomaNtoso>...</akomaNtoso>） / 日本法令XML（<Law>...</Law>）を直接貼り付け">
+                      <textarea
+                        rows={6}
+                        value={pasteXml}
+                        onChange={(e) => setPasteXml(e.target.value)}
+                        placeholder="<?xml version='1.0' encoding='UTF-8'?><akomaNtoso ...> または <Law ...>"
+                        className={`${inputClassName} font-mono text-xs`}
+                      />
+                    </Field>
+
+                    <div className="flex justify-end gap-2">
+                      <Button tone="quiet" onClick={onClose}>
+                        キャンセル
+                      </Button>
+                      <Button disabled={!pasteXml.trim()} onClick={handleImportPastedXml}>
+                        貼り付けたXMLを解析・取込
+                      </Button>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <div className="space-y-3">

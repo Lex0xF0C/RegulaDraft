@@ -1,12 +1,15 @@
-import type {
-  ArticleNode,
-  ComputedNumberInfo,
-  ContainerNode,
-  ItemNode,
-  LegalDocument,
-  ParagraphNode,
-  ProvisionNode,
-  XmlValidationIssue,
+import {
+  type AkomaNtosoValidationSummary,
+  type AkomaNtosoVersion,
+  type ArticleNode,
+  CURRENT_SCHEMA_VERSION,
+  type ComputedNumberInfo,
+  type ContainerNode,
+  type ItemNode,
+  type LegalDocument,
+  type ParagraphNode,
+  type ProvisionNode,
+  type XmlValidationIssue,
 } from '../types/legal';
 import {
   CONTAINER_LEVEL_LABELS,
@@ -18,7 +21,16 @@ import {
 } from './numbering';
 import { extractDefinedTerms, normalizeSemanticRole } from './xmlAudit';
 
-export type AkomaNtosoVersion = '1.0' | '2.0';
+export type { AkomaNtosoVersion };
+
+export const AKN_NAMESPACE_30 = 'http://docs.oasis-open.org/legaldocml/ns/akn/3.0';
+export const REGULADRAFT_NS_31 = 'https://github.com/Lex0xF0C/reguladraft/ns/2.0';
+export const REGULADRAFT_NS_30 = 'https://github.com/Lex0xF0C/reguladraft/ns/1.0';
+
+export function normalizeAknVersion(version?: string): AkomaNtosoVersion {
+  if (version === '3.0' || version === '1.0') return '3.0';
+  return '3.1';
+}
 
 function escapeXml(value: string): string {
   return value
@@ -27,6 +39,10 @@ function escapeXml(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
+}
+
+function escapeCdata(value: string): string {
+  return value.replace(/\]\]>/g, ']]]]><![CDATA[>');
 }
 
 function indent(level: number): string {
@@ -73,7 +89,7 @@ function renderSemanticInline(
   version: AkomaNtosoVersion,
   eIdPrefix: string
 ): string {
-  if (version !== '2.0' || !doc.entities || doc.entities.length === 0 || !text) {
+  if (version !== '3.1' || !doc.entities || doc.entities.length === 0 || !text) {
     return escapeXml(text || '');
   }
   const entities = [...doc.entities]
@@ -211,10 +227,10 @@ function renderArticleXml(
   const lines: string[] = [];
   const statusAttr = article.isDeleted ? ' status="removed"' : '';
 
-  const isV2 = version === '2.0';
+  const isV31 = version === '3.1';
   const normalizedRole = normalizeSemanticRole(article.semanticRole);
   const roleAttr =
-    isV2 && normalizedRole !== 'general'
+    isV31 && normalizedRole !== 'general'
       ? ` refersTo="#${normalizedRole}"`
       : '';
   lines.push(`${indent(level)}<article eId="${escapeXml(eid)}"${roleAttr}${statusAttr}>`);
@@ -284,9 +300,9 @@ function renderProvisionNode(
 }
 
 /**
- * Render AKN 2.0 (AKN 3.1) schedule / table inside <body>
+ * Render AKN 3.1 (Core v2.0) schedule / table inside <body>
  */
-function renderAppendixV2(
+function renderAppendixV31(
   appdx: LegalDocument['appendices'][number],
   aIdx: number
 ): string[] {
@@ -328,9 +344,9 @@ function renderAppendixV2(
 }
 
 /**
- * Render AKN 1.0 attachments
+ * Render AKN 3.0 (Core v1.0) attachments
  */
-function renderAppendixV1(
+function renderAppendixV30(
   appdx: LegalDocument['appendices'][number],
   aIdx: number,
   workUri: string,
@@ -399,13 +415,14 @@ function renderAppendixV1(
 /**
  * Serialize document to Akoma Ntoso XML.
  * Supports:
- * - '1.0': Akoma Ntoso Core v1.0 (AKN 3.0, 2017)
- * - '2.0': Akoma Ntoso Core v2.0 (AKN 3.1, 2025/2026 OASIS Standard)
+ * - '3.0': OASIS Akoma Ntoso 3.0 (Core v1.0)
+ * - '3.1': OASIS Akoma Ntoso 3.1 (Core v2.0 / 2025-06-11 schema draft features)
  */
 export function serializeToAkomaNtoso(
   doc: LegalDocument,
-  version: AkomaNtosoVersion = '2.0'
+  versionInput: AkomaNtosoVersion | '1.0' | '2.0' = '3.1'
 ): string {
+  const version = normalizeAknVersion(versionInput);
   const nums = computeDocumentNumbers(doc);
   const pubDate = doc.meta.promulgationDate || new Date().toISOString().slice(0, 10);
   const effDate = doc.meta.effectiveDate || pubDate;
@@ -413,19 +430,22 @@ export function serializeToAkomaNtoso(
   const exprUri = `${workUri}/jpn@${effDate}`;
   const manifUri = `${exprUri}/main.xml`;
 
-  const isV2 = version === '2.0';
+  const isV31 = version === '3.1';
   const pubEraDate = toJapaneseImperialDate(pubDate);
   const effEraDate = toJapaneseImperialDate(effDate);
 
-  // Use <act> from @@documentType; in both AKN 3.0 and 3.1 (<regulation> is a body hierarchy element, not a root documentType)
   const isRegulationKind =
     doc.meta.kind === 'regulation' || doc.meta.kind === 'guideline' || doc.meta.kind === 'circular';
   const rootTag = 'act';
-  const rootNameAttr = !isV2 && isRegulationKind ? ' name="regulation"' : isV2 ? ' name="corporate_regulation"' : ' name="act"';
+  const rootNameAttr =
+    !isV31 && isRegulationKind
+      ? ' name="regulation"'
+      : isV31
+      ? ' name="corporate_regulation"'
+      : ' name="act"';
 
-  // Analysis / Definitions extraction for AKN 3.1
   const entities = doc.entities && doc.entities.length > 0 ? doc.entities : [];
-  const definedTerms = entities.length === 0 && isV2 ? extractDefinedTerms(doc, nums) : [];
+  const definedTerms = entities.length === 0 && isV31 ? extractDefinedTerms(doc, nums) : [];
   const branchEntries = Array.from(nums.entries()).filter(([_, info]) => info.branchChain.length > 0);
   const mainArticles = flattenArticles(doc.provisions);
   const firstArticle = mainArticles[0];
@@ -433,16 +453,16 @@ export function serializeToAkomaNtoso(
 
   const lines: string[] = ['<?xml version="1.0" encoding="UTF-8"?>'];
 
-  if (isV2) {
+  if (isV31) {
     lines.push(
-      '<akomaNtoso xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0"',
+      `<akomaNtoso xmlns="${AKN_NAMESPACE_30}"`,
       '            version="3.1"',
-      '            xmlns:reguladraft="https://github.com/Lex0xF0C/reguladraft/ns/2.0">'
+      `            xmlns:reguladraft="${REGULADRAFT_NS_31}">`
     );
   } else {
     lines.push(
-      '<akomaNtoso xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0"',
-      '            xmlns:reguladraft="https://github.com/Lex0xF0C/reguladraft/ns/1.0">'
+      `<akomaNtoso xmlns="${AKN_NAMESPACE_30}"`,
+      `            xmlns:reguladraft="${REGULADRAFT_NS_30}">`
     );
   }
 
@@ -453,7 +473,7 @@ export function serializeToAkomaNtoso(
   lines.push(`          <FRBRthis value="${escapeXml(workUri)}/!main"/>`);
   lines.push(`          <FRBRuri value="${escapeXml(workUri)}"/>`);
 
-  if (isV2 && pubEraDate) {
+  if (isV31 && pubEraDate) {
     lines.push(
       `          <FRBRdate date="${escapeXml(pubDate)}" name="制定・公布" calName="Japanese Imperial" verbatim="${escapeXml(pubEraDate)}"/>`
     );
@@ -469,7 +489,7 @@ export function serializeToAkomaNtoso(
   lines.push(`          <FRBRthis value="${escapeXml(exprUri)}/!main"/>`);
   lines.push(`          <FRBRuri value="${escapeXml(exprUri)}"/>`);
 
-  if (isV2 && effEraDate) {
+  if (isV31 && effEraDate) {
     lines.push(
       `          <FRBRdate date="${escapeXml(effDate)}" name="施行" calName="Japanese Imperial" verbatim="${escapeXml(effEraDate)}"/>`
     );
@@ -488,8 +508,7 @@ export function serializeToAkomaNtoso(
   lines.push('        </FRBRManifestation>');
   lines.push('      </identification>');
 
-  // Schema <meta> order: identification, publication?, classification*, lifecycle*, workflow*, analysis*, temporalData*, references*, notes*, proprietary*, presentation*
-  if (isV2) {
+  if (isV31) {
     lines.push('      <classification source="#reguladraft">');
     lines.push('        <keyword value="cybersecurity" showAs="サイバーセキュリティ・情報管理" dictionary="#lexSecurityFramework"/>');
     lines.push(`        <keyword value="${escapeXml(doc.meta.kind)}" showAs="${escapeXml(doc.meta.title)}" dictionary="#companyRegulations"/>`);
@@ -505,8 +524,7 @@ export function serializeToAkomaNtoso(
   }
   lines.push('      </lifecycle>');
 
-  // Schema <analysis> order: ..., mappings?, otherReferences*, definitions?, otherAnalysis*
-  if (isV2 && (branchEntries.length > 0 || entities.length > 0 || definedTerms.length > 0)) {
+  if (isV31 && (branchEntries.length > 0 || entities.length > 0 || definedTerms.length > 0)) {
     lines.push('      <analysis source="#reguladraft">');
 
     if (branchEntries.length > 0) {
@@ -566,7 +584,7 @@ export function serializeToAkomaNtoso(
   lines.push(
     '        <TLCRole eId="ro_1" href="/ontology/role/jp/editor" showAs="規程整備担当"/>'
   );
-  if (isV2) {
+  if (isV31) {
     lines.push(
       '        <TLCReference eId="lexSecurityFramework" name="thesaurus" href="/ontology/thesaurus/reguladraft/security_framework" showAs="サイバーセキュリティ規程分類体系"/>'
     );
@@ -574,7 +592,6 @@ export function serializeToAkomaNtoso(
       '        <TLCReference eId="companyRegulations" name="thesaurus" href="/ontology/thesaurus/reguladraft/company_regulations" showAs="社内規程種別体系"/>'
     );
 
-    // 本文中で実際に使用されている機能役割のみ TLCConcept として宣言 (AKN 3.1)
     const usedRoles = new Set<string>();
     for (const a of mainArticles) {
       const r = normalizeSemanticRole(a.semanticRole);
@@ -634,10 +651,36 @@ export function serializeToAkomaNtoso(
   lines.push('      </references>');
 
   lines.push('      <proprietary source="#reguladraft">');
-  lines.push(`        <reguladraft:aknStandardVersion>${isV2 ? '3.1 (OASIS Core v2.0)' : '3.0 (OASIS Core v1.0)'}</reguladraft:aknStandardVersion>`);
+  lines.push(
+    `        <reguladraft:aknStandardVersion>${
+      isV31 ? '3.1 (OASIS Core v2.0)' : '3.0 (OASIS Core v1.0)'
+    }</reguladraft:aknStandardVersion>`
+  );
+  lines.push(`        <reguladraft:schemaVersion>${doc.schemaVersion ?? CURRENT_SCHEMA_VERSION}</reguladraft:schemaVersion>`);
   lines.push(`        <reguladraft:stylePreset>${escapeXml(doc.style.presetId)}</reguladraft:stylePreset>`);
   lines.push(`        <reguladraft:branchStartFrom>${doc.style.branchStartFrom}</reguladraft:branchStartFrom>`);
   lines.push(`        <reguladraft:omitFirstParagraphNum>${doc.style.omitFirstParagraphNum}</reguladraft:omitFirstParagraphNum>`);
+  if (doc.regulationSystem) {
+    lines.push(`        <reguladraft:regulationSystem>${escapeXml(doc.regulationSystem)}</reguladraft:regulationSystem>`);
+  }
+  if (doc.documentCategory) {
+    lines.push(`        <reguladraft:documentCategory>${escapeXml(doc.documentCategory)}</reguladraft:documentCategory>`);
+  }
+  if (doc.preservedXmlFragments && doc.preservedXmlFragments.length > 0) {
+    lines.push('        <reguladraft:preservedFragments>');
+    for (const frag of doc.preservedXmlFragments) {
+      const parentAttr = frag.parentEid ? ` parentEid="${escapeXml(frag.parentEid)}"` : '';
+      const nsAttr = frag.namespaceUri ? ` namespaceUri="${escapeXml(frag.namespaceUri)}"` : '';
+      lines.push(
+        `          <reguladraft:preservedFragment id="${escapeXml(frag.id)}" context="${escapeXml(
+          frag.context
+        )}"${parentAttr} tagName="${escapeXml(frag.tagName)}"${nsAttr} reason="${escapeXml(
+          frag.reason
+        )}"><![CDATA[${escapeCdata(frag.rawXml)}]]></reguladraft:preservedFragment>`
+      );
+    }
+    lines.push('        </reguladraft:preservedFragments>');
+  }
   lines.push('      </proprietary>');
   lines.push('    </meta>');
 
@@ -648,7 +691,7 @@ export function serializeToAkomaNtoso(
   if (doc.meta.lawNum.trim()) {
     lines.push(`        <docNumber>${escapeXml(doc.meta.lawNum.trim())}</docNumber>`);
   }
-  if (isV2 && pubEraDate) {
+  if (isV31 && pubEraDate) {
     lines.push(
       `        <docDate date="${escapeXml(pubDate)}" calName="Japanese Imperial" verbatim="${escapeXml(pubEraDate)}">${escapeXml(pubEraDate)}</docDate>`
     );
@@ -676,7 +719,7 @@ export function serializeToAkomaNtoso(
   const hasBodyContent =
     doc.provisions.length > 0 ||
     doc.supplProvisions.length > 0 ||
-    (isV2 && doc.appendices.length > 0);
+    (isV31 && doc.appendices.length > 0);
   if (!hasBodyContent) {
     lines.push('      <paragraph eId="para_empty" status="incomplete">');
     lines.push('        <content eId="para_empty__content"><p/></content>');
@@ -697,18 +740,18 @@ export function serializeToAkomaNtoso(
       });
       lines.push('      </transitional>');
     });
-    if (isV2) {
+    if (isV31) {
       doc.appendices.forEach((appdx, aIdx) => {
-        lines.push(...renderAppendixV2(appdx, aIdx));
+        lines.push(...renderAppendixV31(appdx, aIdx));
       });
     }
   }
   lines.push('    </body>');
 
-  if (!isV2 && doc.appendices.length > 0) {
+  if (!isV31 && doc.appendices.length > 0) {
     lines.push('    <attachments>');
     doc.appendices.forEach((appdx, aIdx) => {
-      lines.push(...renderAppendixV1(appdx, aIdx, workUri, pubDate, effDate));
+      lines.push(...renderAppendixV30(appdx, aIdx, workUri, pubDate, effDate));
     });
     lines.push('    </attachments>');
   }
@@ -717,82 +760,481 @@ export function serializeToAkomaNtoso(
   return lines.join('\n');
 }
 
+const VALID_AKN_DOCUMENT_TYPES = new Set([
+  'amendmentList',
+  'officialGazette',
+  'documentCollection',
+  'act',
+  'bill',
+  'debateReport',
+  'debate',
+  'statement',
+  'amendment',
+  'judgment',
+  'judgmentSummary',
+  'portion',
+  'doc',
+]);
+
+const META_CHILD_ORDER = [
+  'identification',
+  'publication',
+  'classification',
+  'lifecycle',
+  'workflow',
+  'analysis',
+  'temporalData',
+  'references',
+  'notes',
+  'proprietary',
+  'presentation',
+];
+
+const ANALYSIS_CHILD_ORDER = [
+  'activeModifications',
+  'passiveModifications',
+  'restrictions',
+  'judicial',
+  'parliamentary',
+  'mappings',
+  'otherReferences',
+  'definitions',
+  'otherAnalysis',
+];
+
+function checkSequenceOrder(
+  parentEl: Element,
+  order: string[],
+  code: string,
+  sectionLabel: string,
+  issues: XmlValidationIssue[]
+) {
+  let maxIdx = -1;
+  let maxTag = '';
+  for (const child of Array.from(parentEl.children)) {
+    const idx = order.indexOf(child.localName);
+    if (idx === -1) {
+      issues.push({
+        stage: 'schema',
+        severity: 'error',
+        code: `${code}-UNKNOWN`,
+        message: `<${sectionLabel}> 直下に未定義の標準要素 <${child.localName}> が含まれています。`,
+      });
+      continue;
+    }
+    if (idx < maxIdx) {
+      issues.push({
+        stage: 'schema',
+        severity: 'error',
+        code,
+        message: `<${sectionLabel}> 内の要素順序違反: <${child.localName}> は <${maxTag}> より前に配置する必要があります。`,
+      });
+    } else {
+      maxIdx = idx;
+      maxTag = child.localName;
+    }
+  }
+}
+
+export function validateAkomaNtosoDetailed(
+  xmlText: string,
+  doc?: LegalDocument,
+  versionInput: AkomaNtosoVersion | '1.0' | '2.0' = '3.1'
+): AkomaNtosoValidationSummary {
+  const targetVersion = normalizeAknVersion(versionInput);
+  const issues: XmlValidationIssue[] = [];
+  const xsdNotice =
+    'ブラウザ内蔵の Akoma Ntoso 3.0/3.1 構造規則（akomantoso30.xml 準拠）による静的チェックを実施しました。公式 XSD バリデータによる完全照合は未実施です。';
+
+  // Stage 1: XML Syntax / Safety
+  if (/<!(?:DOCTYPE|ENTITY)\b/i.test(xmlText)) {
+    issues.push({
+      stage: 'syntax',
+      severity: 'error',
+      code: 'XML-UNSAFE-DTD',
+      message: '外部実体参照等のリスク回避のため、DOCTYPE / ENTITY 宣言を含む XML は検証対象外とします。',
+    });
+    return {
+      targetVersion,
+      syntaxPassed: false,
+      schemaCheckMode: 'built_in_rules_only',
+      xsdValidated: false,
+      xsdNotice,
+      schemaRuleErrors: 0,
+      semanticErrors: 0,
+      warnings: 0,
+      issues,
+    };
+  }
+
+  let parsed: Document;
+  try {
+    const parser = new DOMParser();
+    parsed = parser.parseFromString(xmlText, 'application/xml');
+    const parserErr = parsed.querySelector('parsererror');
+    if (parserErr) {
+      issues.push({
+        stage: 'syntax',
+        severity: 'error',
+        code: 'XML-PARSE',
+        message: '第1段階（構文検証）: XML 構文エラーが検出されました。',
+      });
+      return {
+        targetVersion,
+        syntaxPassed: false,
+        schemaCheckMode: 'built_in_rules_only',
+        xsdValidated: false,
+        xsdNotice,
+        schemaRuleErrors: 0,
+        semanticErrors: 0,
+        warnings: 0,
+        issues,
+      };
+    }
+  } catch {
+    issues.push({
+      stage: 'syntax',
+      severity: 'error',
+      code: 'XML-DOM',
+      message: '第1段階（構文検証）: XML パーサの初期化に失敗しました。',
+    });
+    return {
+      targetVersion,
+      syntaxPassed: false,
+      schemaCheckMode: 'built_in_rules_only',
+      xsdValidated: false,
+      xsdNotice,
+      schemaRuleErrors: 0,
+      semanticErrors: 0,
+      warnings: 0,
+      issues,
+    };
+  }
+
+  const rootEl = parsed.documentElement;
+  if (!rootEl || rootEl.localName !== 'akomaNtoso') {
+    issues.push({
+      stage: 'syntax',
+      severity: 'error',
+      code: 'XML-ROOT',
+      message: '第1段階（構文検証）: ルート要素が <akomaNtoso> ではありません。',
+    });
+    return {
+      targetVersion,
+      syntaxPassed: false,
+      schemaCheckMode: 'built_in_rules_only',
+      xsdValidated: false,
+      xsdNotice,
+      schemaRuleErrors: 0,
+      semanticErrors: 0,
+      warnings: 0,
+      issues,
+    };
+  }
+
+  // Stage 2: Built-in Akoma Ntoso Structural Rules (non-XSD)
+  if (rootEl.namespaceURI !== AKN_NAMESPACE_30) {
+    issues.push({
+      stage: 'schema',
+      severity: 'error',
+      code: 'AKN-SCH-NS',
+      message: `名前空間が "${AKN_NAMESPACE_30}" ではありません（検出値: ${rootEl.namespaceURI ?? 'なし'}）。`,
+    });
+  }
+
+  const verAttr = rootEl.getAttribute('version');
+  if (targetVersion === '3.1' && verAttr !== '3.1') {
+    issues.push({
+      stage: 'schema',
+      severity: 'warning',
+      code: 'AKN-SCH-VER-31',
+      message: 'Akoma Ntoso 3.1（Core v2.0）モードではルート要素に version="3.1" 属性が規定されています。',
+    });
+  } else if (targetVersion === '3.0' && verAttr === '3.1') {
+    issues.push({
+      stage: 'schema',
+      severity: 'warning',
+      code: 'AKN-SCH-VER-30',
+      message: 'Akoma Ntoso 3.0（Core v1.0）選択時に version="3.1" 属性が付与されています。',
+    });
+  }
+
+  const rootChildren = Array.from(rootEl.children);
+  const docTypeEl = rootChildren[0];
+  if (!docTypeEl || !VALID_AKN_DOCUMENT_TYPES.has(docTypeEl.localName)) {
+    issues.push({
+      stage: 'schema',
+      severity: 'error',
+      code: 'AKN-SCH-DOCTYPE',
+      message: `<akomaNtoso> 直下の文書型 <${docTypeEl?.localName ?? 'なし'}> は @@documentType に含まれません（<act> または <doc> 等が必要）。`,
+    });
+  }
+  if (rootChildren.length > 2 || (rootChildren.length === 2 && rootChildren[1].localName !== 'components')) {
+    issues.push({
+      stage: 'schema',
+      severity: 'error',
+      code: 'AKN-SCH-ROOT-CHILDREN',
+      message: '<akomaNtoso> 直下は ((@@documentType;), components?) のみ許可されています。',
+    });
+  }
+
+  const metaEl = docTypeEl
+    ? Array.from(docTypeEl.children).find((el) => el.localName === 'meta')
+    : undefined;
+  if (!metaEl) {
+    issues.push({
+      stage: 'schema',
+      severity: 'error',
+      code: 'AKN-SCH-META-MISSING',
+      message: '必須の <meta> 要素が見つかりません。',
+    });
+  } else {
+    checkSequenceOrder(metaEl, META_CHILD_ORDER, 'AKN-SCH-META-ORDER', 'meta', issues);
+    for (const analysisEl of Array.from(metaEl.children).filter((c) => c.localName === 'analysis')) {
+      checkSequenceOrder(analysisEl, ANALYSIS_CHILD_ORDER, 'AKN-SCH-ANALYSIS-ORDER', 'analysis', issues);
+    }
+  }
+
+  const allElements = Array.from(parsed.getElementsByTagName('*'));
+  for (const el of allElements) {
+    const ns = el.namespaceURI;
+    if (ns !== AKN_NAMESPACE_30) continue;
+
+    switch (el.localName) {
+      case 'definition': {
+        if (el.hasAttribute('id')) {
+          issues.push({
+            stage: 'schema',
+            severity: 'error',
+            code: 'AKN-SCH-DEF-ID',
+            message: '<definition> では id 属性ではなく eId 属性が必要です。',
+          });
+        }
+        break;
+      }
+      case 'list': {
+        if (Array.from(el.children).some((c) => c.localName === 'item')) {
+          issues.push({
+            stage: 'schema',
+            severity: 'error',
+            code: 'AKN-SCH-LIST-ITEM',
+            message: '<list> 直下に <item> は配置できません（<blockList> を使用してください）。',
+          });
+        }
+        break;
+      }
+      case 'item': {
+        if (el.parentElement?.localName !== 'blockList') {
+          issues.push({
+            stage: 'schema',
+            severity: 'error',
+            code: 'AKN-SCH-ITEM-PARENT',
+            message: '<item> は <blockList> の子要素として配置する必要があります。',
+          });
+        }
+        if (Array.from(el.children).some((c) => c.localName === 'content' || c.localName === 'list')) {
+          issues.push({
+            stage: 'schema',
+            severity: 'error',
+            code: 'AKN-SCH-ITEM-CHILD',
+            message: '<item> 直下に <content> や <list> は配置できません（<p> / <blockList> を使用してください）。',
+          });
+        }
+        break;
+      }
+      case 'conclusions':
+      case 'container': {
+        if (
+          Array.from(el.children).some(
+            (c) => c.localName === 'article' || c.localName === 'paragraph'
+          )
+        ) {
+          issues.push({
+            stage: 'schema',
+            severity: 'error',
+            code: 'AKN-SCH-CONCLUSIONS-HIER',
+            message: `<${el.localName}> 直下に階層要素（<article> / <paragraph>）は配置できません。`,
+          });
+        }
+        break;
+      }
+      case 'component': {
+        if (Array.from(el.children).some((c) => c.localName === 'schedule')) {
+          issues.push({
+            stage: 'schema',
+            severity: 'error',
+            code: 'AKN-SCH-COMPONENT-SCHEDULE',
+            message: '<component> 直下に <schedule> は配置できません（<body> 配下または <doc> ラップが必要）。',
+          });
+        }
+        break;
+      }
+      case 'schedule': {
+        if (Array.from(el.children).some((c) => c.localName === 'mainBody')) {
+          issues.push({
+            stage: 'schema',
+            severity: 'error',
+            code: 'AKN-SCH-SCHEDULE-MAINBODY',
+            message: '<schedule> 内に <mainBody> は配置できません（<content> 等を使用してください）。',
+          });
+        }
+        break;
+      }
+      case 'identification':
+      case 'classification':
+      case 'lifecycle':
+      case 'references':
+      case 'proprietary': {
+        if (!el.getAttribute('source')) {
+          issues.push({
+            stage: 'schema',
+            severity: 'error',
+            code: 'AKN-SCH-ATTR-SOURCE',
+            message: `<${el.localName}> に必須属性 source がありません。`,
+          });
+        }
+        break;
+      }
+      case 'keyword': {
+        if (!el.getAttribute('value') || !el.getAttribute('dictionary')) {
+          issues.push({
+            stage: 'schema',
+            severity: 'error',
+            code: 'AKN-SCH-ATTR-KEYWORD',
+            message: '<keyword> に必須属性 value または dictionary がありません。',
+          });
+        }
+        break;
+      }
+      case 'FRBRdate':
+      case 'eventRef': {
+        if (!el.getAttribute('date')) {
+          issues.push({
+            stage: 'schema',
+            severity: 'error',
+            code: 'AKN-SCH-ATTR-DATE',
+            message: `<${el.localName}> に必須属性 date がありません。`,
+          });
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // Stage 3: Semantic & Referential Integrity
+  const eidSet = new Set<string>();
+  const elementsWithEid = parsed.querySelectorAll('[eId]');
+  elementsWithEid.forEach((el) => {
+    const eid = el.getAttribute('eId') || '';
+    if (!eid) {
+      issues.push({
+        stage: 'semantic',
+        severity: 'error',
+        code: 'AKN-EID-EMPTY',
+        message: '空の eId 属性が存在します。',
+      });
+    } else if (eidSet.has(eid)) {
+      issues.push({
+        stage: 'semantic',
+        severity: 'error',
+        code: 'AKN-EID-DUP',
+        message: `eId "${eid}" が重複しています。枝番設定を確認してください。`,
+      });
+    }
+    eidSet.add(eid);
+  });
+
+  const refAttrs = ['href', 'refersTo', 'dictionary', 'source', 'current', 'start'];
+  const missingTargets = new Set<string>();
+  for (const el of allElements) {
+    for (const attr of refAttrs) {
+      const val = el.getAttribute(attr);
+      if (val && val.startsWith('#')) {
+        const targetId = val.slice(1);
+        if (targetId && !eidSet.has(targetId) && !missingTargets.has(targetId)) {
+          missingTargets.add(targetId);
+          issues.push({
+            stage: 'semantic',
+            severity: 'warning',
+            code: 'AKN-SEM-REF-MISSING',
+            message: `参照先 "#${targetId}"（${el.localName}/@${attr}）に対応する eId が文書内に見つかりません。`,
+          });
+        }
+      }
+    }
+  }
+
+  if (doc) {
+    if (!doc.meta.title.trim()) {
+      issues.push({
+        stage: 'semantic',
+        severity: 'error',
+        code: 'AKN-001',
+        message: '法令名・規程名（docTitle）が空です。',
+      });
+    }
+
+    const nums = computeDocumentNumbers(doc);
+    const checkNodes = (nodes: ProvisionNode[]) => {
+      for (const node of nodes) {
+        if (node.kind === 'article') {
+          const label = nums.get(node.id)?.shortLabel ?? '条';
+          if (
+            !node.isDeleted &&
+            node.paragraphs.every((p) => !p.content.trim() && p.items.length === 0)
+          ) {
+            issues.push({
+              stage: 'semantic',
+              severity: 'warning',
+              code: 'DRAFT-EMPTY',
+              message: `${label} の本文が空です。`,
+              targetId: node.id,
+            });
+          }
+        } else {
+          if (!node.title.trim()) {
+            issues.push({
+              stage: 'semantic',
+              severity: 'warning',
+              code: 'DRAFT-HEADING',
+              message: `${nums.get(node.id)?.displayLabel ?? '区分'} の見出しが空です。`,
+              targetId: node.id,
+            });
+          }
+          checkNodes(node.children);
+        }
+      }
+    };
+    checkNodes(doc.provisions);
+  }
+
+  const schemaRuleErrors = issues.filter(
+    (i) => i.stage === 'schema' && i.severity === 'error'
+  ).length;
+  const semanticErrors = issues.filter(
+    (i) => i.stage === 'semantic' && i.severity === 'error'
+  ).length;
+  const warnings = issues.filter((i) => i.severity === 'warning').length;
+
+  return {
+    targetVersion,
+    syntaxPassed: true,
+    schemaCheckMode: 'built_in_rules_only',
+    xsdValidated: false,
+    xsdNotice,
+    schemaRuleErrors,
+    semanticErrors,
+    warnings,
+    issues,
+  };
+}
+
 export function validateAkomaNtosoXml(
   xmlText: string,
   doc: LegalDocument,
-  version: AkomaNtosoVersion = '2.0'
+  version: AkomaNtosoVersion | '1.0' | '2.0' = '3.1'
 ): XmlValidationIssue[] {
-  const issues: XmlValidationIssue[] = [];
-  if (!doc.meta.title.trim()) {
-    issues.push({ severity: 'error', code: 'AKN-001', message: '法令名・規程名（docTitle）が空です。' });
-  }
-
-  try {
-    const parser = new DOMParser();
-    const parsed = parser.parseFromString(xmlText, 'application/xml');
-    const parserErr = parsed.querySelector('parsererror');
-    if (parserErr) {
-      issues.push({ severity: 'error', code: 'XML-PARSE', message: 'XML構文エラーが検出されました。' });
-      return issues;
-    }
-
-    if (version === '2.0') {
-      const rootEl = parsed.documentElement;
-      if (rootEl.getAttribute('version') !== '3.1') {
-        issues.push({
-          severity: 'warning',
-          code: 'AKN-V31-VER',
-          message: 'Akoma Ntoso v2.0仕様ではルート要素に version="3.1" 属性が必要です。',
-        });
-      }
-    }
-
-    const eidSet = new Set<string>();
-    const elementsWithEid = parsed.querySelectorAll('[eId]');
-    elementsWithEid.forEach((el) => {
-      const eid = el.getAttribute('eId') || '';
-      if (!eid) {
-        issues.push({ severity: 'error', code: 'AKN-EID-EMPTY', message: '空の eId 属性が存在します。' });
-      } else if (eidSet.has(eid)) {
-        issues.push({
-          severity: 'error',
-          code: 'AKN-EID-DUP',
-          message: `eId "${eid}" が重複しています。枝番設定を確認してください。`,
-        });
-      }
-      eidSet.add(eid);
-    });
-  } catch {
-    issues.push({ severity: 'error', code: 'XML-DOM', message: 'XML検証パーサの初期化に失敗しました。' });
-  }
-
-  const nums = computeDocumentNumbers(doc);
-  const checkNodes = (nodes: ProvisionNode[]) => {
-    for (const node of nodes) {
-      if (node.kind === 'article') {
-        const label = nums.get(node.id)?.shortLabel ?? '条';
-        if (!node.isDeleted && node.paragraphs.every((p) => !p.content.trim() && p.items.length === 0)) {
-          issues.push({
-            severity: 'warning',
-            code: 'DRAFT-EMPTY',
-            message: `${label} の本文が空です。`,
-            targetId: node.id,
-          });
-        }
-      } else {
-        if (!node.title.trim()) {
-          issues.push({
-            severity: 'warning',
-            code: 'DRAFT-HEADING',
-            message: `${nums.get(node.id)?.displayLabel ?? '区分'} の見出しが空です。`,
-            targetId: node.id,
-          });
-        }
-        checkNodes(node.children);
-      }
-    }
-  };
-  checkNodes(doc.provisions);
-
-  return issues;
+  return validateAkomaNtosoDetailed(xmlText, doc, version).issues;
 }

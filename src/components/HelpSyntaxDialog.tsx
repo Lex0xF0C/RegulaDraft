@@ -135,8 +135,8 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
               <strong>社内規程・ガイドライン対応</strong>: 一般企業で標準的な <code>(1)</code>・<code>ア</code>・<code>①</code> 形式や、要綱・通達で好まれるピリオド形式（<code>1.</code> / <code>1-2.</code>）にもワンクリックで切り替えられます。
             </li>
             <li>
-              <strong>XML出力標準 — Akoma Ntoso v2.0 (AKN 3.1) &amp; v1.0</strong>:
-              社内規程のXML標準は OASIS Akoma Ntoso に一本化しています。ルート属性 <code>version="3.1"</code>、社内規程専用 <code>&lt;regulation&gt;</code> 要素、和暦属性（<code>calName="Japanese Imperial"</code>）、定義語・機能役割連携（<code>&lt;analysis&gt;</code> / <code>refersTo</code>）、HTML準拠 <code>&lt;thead&gt;</code> / <code>&lt;tbody&gt;</code> 表構造および <code>&lt;schedule&gt;</code> をサポート（v1.0 / AKN 3.0 切替対応）。
+              <strong>XML出力標準 — Akoma Ntoso 3.1 (Core v2.0) &amp; 3.0 (Core v1.0)（プロトタイプ）</strong>:
+              社内規程のXML標準は OASIS Akoma Ntoso に一本化しています。ルート要素 <code>&lt;act&gt;</code>、属性 <code>version="3.1"</code>、和暦属性（<code>calName="Japanese Imperial"</code>）、定義語・機能役割連携（<code>&lt;analysis&gt;</code> / <code>refersTo</code>）、HTML準拠 <code>&lt;thead&gt;</code> / <code>&lt;tbody&gt;</code> 表構造、<code>&lt;schedule&gt;</code>・<code>&lt;transitional&gt;</code> をサポート（AKN 3.0 / Core v1.0 切替および AKN XML 再読込・3段階静的チェック対応。公式 XSD 照合は未実施）。
             </li>
             <li>
               <strong>条文作成アシスト（表現・表記チェック）</strong>:

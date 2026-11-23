@@ -29,7 +29,7 @@ import {
 import {
   type AkomaNtosoVersion,
   serializeToAkomaNtoso,
-  validateAkomaNtosoXml,
+  validateAkomaNtosoDetailed,
 } from '../utils/xmlAkomaNtoso';
 import { RevisionDiffWorkspace } from './RevisionDiffWorkspace';
 import { Button, Surface } from './ui';
@@ -43,6 +43,7 @@ interface PublishStudioViewProps {
   onCreateSnapshot: (name: string, note?: string) => void;
   onRestoreRevision: (revision: DocumentRevision) => void;
   onExportJson: () => void;
+  onExportSuiteBackup?: () => void;
   onStatus: (msg: string) => void;
 }
 
@@ -148,12 +149,13 @@ export function PublishStudioView({
   onCreateSnapshot,
   onRestoreRevision,
   onExportJson,
+  onExportSuiteBackup,
   onStatus,
 }: PublishStudioViewProps) {
   const [subTab, setSubTab] = useState<PublishTab>(() =>
     doc.status === 'under_revision' || (doc.revisions?.length ?? 0) > 0 ? 'diff' : 'preview'
   );
-  const [aknVersion, setAknVersion] = useState<AkomaNtosoVersion>('2.0');
+  const [aknVersion, setAknVersion] = useState<AkomaNtosoVersion>('3.1');
 
   useEffect(() => {
     setSubTab(
@@ -165,8 +167,8 @@ export function PublishStudioView({
     () => serializeToAkomaNtoso(doc, aknVersion),
     [doc, aknVersion]
   );
-  const aknIssues = useMemo(
-    () => validateAkomaNtosoXml(aknXml, doc, aknVersion),
+  const aknValidation = useMemo(
+    () => validateAkomaNtosoDetailed(aknXml, doc, aknVersion),
     [aknXml, doc, aknVersion]
   );
   const xmlLines = useMemo(() => aknXml.split('\n'), [aknXml]);
@@ -330,6 +332,12 @@ export function PublishStudioView({
                 <Download className="w-3.5 h-3.5" />
                 JSONバックアップ保存
               </Button>
+              {onExportSuiteBackup && (
+                <Button size="sm" tone="quiet" onClick={onExportSuiteBackup}>
+                  <Download className="w-3.5 h-3.5" />
+                  全件バックアップ保存
+                </Button>
+              )}
             </div>
           </div>
 
@@ -492,45 +500,62 @@ export function PublishStudioView({
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold text-foreground">
-                    OASIS Akoma Ntoso 標準 XML
+                    OASIS Akoma Ntoso XML（プロトタイプ出力）
                   </span>
                   <div className="inline-flex items-center rounded-control border border-border bg-background p-0.5 text-xs">
                     <button
                       type="button"
-                      onClick={() => setAknVersion('2.0')}
+                      onClick={() => setAknVersion('3.1')}
                       className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
-                        aknVersion === '2.0'
+                        aknVersion === '3.1'
                           ? 'bg-primary text-primary-foreground font-semibold'
                           : 'text-muted hover:text-foreground'
                       }`}
                     >
-                      AKN 2.0 (AKN 3.1 最新標準)
+                      AKN 3.1 (Core v2.0 プロファイル)
                     </button>
                     <button
                       type="button"
-                      onClick={() => setAknVersion('1.0')}
+                      onClick={() => setAknVersion('3.0')}
                       className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
-                        aknVersion === '1.0'
+                        aknVersion === '3.0'
                           ? 'bg-primary text-primary-foreground font-semibold'
                           : 'text-muted hover:text-foreground'
                       }`}
                     >
-                      AKN 1.0 (AKN 3.0)
+                      AKN 3.0 (Core v1.0 プロファイル)
                     </button>
                   </div>
                 </div>
 
-                {aknIssues.length === 0 ? (
-                  <div className="flex items-center gap-1.5 text-xs text-valid">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>XMLスキーマ構造整合チェック OK</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5 text-xs text-accent">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>検証通知 {aknIssues.length}件: {aknIssues[0]?.message}</span>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span className={aknValidation.syntaxPassed ? 'text-valid font-medium' : 'text-accent font-medium'}>
+                    {aknValidation.syntaxPassed ? '① XML構文: OK' : '① XML構文: エラー'}
+                  </span>
+                  <span
+                    className={
+                      aknValidation.schemaRuleErrors === 0
+                        ? 'text-valid font-medium'
+                        : 'text-accent font-medium'
+                    }
+                  >
+                    {aknValidation.schemaRuleErrors === 0
+                      ? '② 内蔵構造規則: OK'
+                      : `② 内蔵構造規則: エラー ${aknValidation.schemaRuleErrors}件`}
+                  </span>
+                  <span
+                    className={
+                      aknValidation.semanticErrors === 0 && aknValidation.warnings === 0
+                        ? 'text-valid font-medium'
+                        : 'text-accent font-medium'
+                    }
+                  >
+                    ③ 意味・参照整合:{' '}
+                    {aknValidation.semanticErrors === 0 && aknValidation.warnings === 0
+                      ? 'OK'
+                      : `エラー ${aknValidation.semanticErrors}件 / 警告 ${aknValidation.warnings}件`}
+                  </span>
+                </div>
               </div>
 
               <div className="flex items-center gap-2">
@@ -540,7 +565,7 @@ export function PublishStudioView({
                   onClick={() =>
                     handleCopy(
                       aknXml,
-                      `Akoma Ntoso v${aknVersion === '2.0' ? '2.0 (3.1)' : '1.0 (3.0)'} XML`
+                      `Akoma Ntoso ${aknVersion === '3.1' ? '3.1 (Core v2.0)' : '3.0 (Core v1.0)'} XML`
                     )
                   }
                 >
@@ -552,7 +577,7 @@ export function PublishStudioView({
                   tone="primary"
                   onClick={() =>
                     downloadBlob(
-                      `${doc.meta.title || 'document'}.akn.v${aknVersion === '2.0' ? '3.1' : '3.0'}.xml`,
+                      `${doc.meta.title || 'document'}.akn.v${aknVersion}.xml`,
                       aknXml,
                       'application/xml;charset=utf-8'
                     )
@@ -564,21 +589,56 @@ export function PublishStudioView({
               </div>
             </div>
 
-            {aknVersion === '2.0' && (
+            <div className="p-2.5 rounded-control border border-border bg-background text-[11px] space-y-1.5">
+              <div className="flex items-start gap-1.5 text-muted">
+                {aknValidation.schemaRuleErrors === 0 && aknValidation.syntaxPassed ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-valid shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5" />
+                )}
+                <span>{aknValidation.xsdNotice}</span>
+              </div>
+
+              {aknValidation.issues.length > 0 && (
+                <ul className="space-y-1 pl-5 list-disc text-foreground">
+                  {aknValidation.issues.map((issue, idx) => (
+                    <li key={`${issue.code}-${idx}`} className={issue.severity === 'error' ? 'text-accent' : 'text-muted'}>
+                      <span className="font-mono text-[10px] mr-1.5">
+                        [{issue.stage === 'syntax' ? '構文' : issue.stage === 'schema' ? '構造規則' : '意味・参照'} / {issue.code}]
+                      </span>
+                      {issue.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {aknVersion === '3.1' && (
               <div className="p-2.5 rounded-control border border-primary/20 bg-primary/5 text-[11px] flex flex-wrap items-center gap-2 text-muted">
                 <span className="font-semibold text-primary flex items-center gap-1">
                   <Sparkles className="w-3.5 h-3.5" />
-                  AKN 3.1 拡張有効:
+                  AKN 3.1 (Core v2.0) 拡張有効:
                 </span>
                 <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
-                  &lt;regulation&gt;
+                  &lt;act name=&quot;corporate_regulation&quot;&gt;
                 </span>
                 <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
-                  calName="Japanese Imperial"
+                  version=&quot;3.1&quot;
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
+                  calName=&quot;Japanese Imperial&quot;
                 </span>
                 <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
                   &lt;analysis&gt;&lt;definitions&gt;
                 </span>
+                <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
+                  &lt;schedule&gt;
+                </span>
+                {doc.preservedXmlFragments && doc.preservedXmlFragments.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-background border border-border text-primary font-medium">
+                    未対応XML断片 {doc.preservedXmlFragments.length}件保持中
+                  </span>
+                )}
               </div>
             )}
 

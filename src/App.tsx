@@ -35,6 +35,7 @@ import type {
 import { runClbAudit } from './utils/clbAdvisor';
 import { runMistakePreventionAudit } from './utils/mistakePrevention';
 import { computeDocumentNumbers } from './utils/numbering';
+import { buildSuiteBackupPayload, migrateDocument, migrateDocumentCollection } from './utils/migration';
 import { runDocumentAudit } from './utils/xmlAudit';
 
 type AppScreen = 'suite' | 'edit' | 'review' | 'publish';
@@ -42,23 +43,50 @@ type AppScreen = 'suite' | 'edit' | 'review' | 'publish';
 const STORAGE_KEY = 'lexstudio_documents_v5';
 const ACTIVE_DOC_KEY = 'lexstudio_active_doc_v5';
 
-function loadInitialDocuments(): LegalDocument[] {
+interface InitialLoadResult {
+  docs: LegalDocument[];
+  storageError: string | null;
+  migratedCount: number;
+}
+
+function loadInitialState(): InitialLoadResult {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createSeedDocuments();
-    const parsed = JSON.parse(raw);
-    if (
-      Array.isArray(parsed) &&
-      parsed.length >= 6 &&
-      parsed[0]?.meta &&
-      Array.isArray(parsed[0]?.provisions)
-    ) {
-      return parsed as LegalDocument[];
+    if (!raw) {
+      const seeds = createSeedDocuments();
+      const res = migrateDocumentCollection(seeds);
+      return {
+        docs: res.ok ? res.docs : seeds,
+        storageError: null,
+        migratedCount: 0,
+      };
     }
+    const parsed: unknown = JSON.parse(raw);
+    const res = migrateDocumentCollection(parsed);
+    if (res.ok) {
+      return {
+        docs: res.docs,
+        storageError: null,
+        migratedCount: res.migratedCount,
+      };
+    }
+    const seeds = createSeedDocuments();
+    const seedRes = migrateDocumentCollection(seeds);
+    return {
+      docs: seedRes.ok ? seedRes.docs : seeds,
+      storageError: res.error,
+      migratedCount: 0,
+    };
   } catch {
-    // Fallback to initial seeded documents
+    const seeds = createSeedDocuments();
+    const seedRes = migrateDocumentCollection(seeds);
+    return {
+      docs: seedRes.ok ? seedRes.docs : seeds,
+      storageError:
+        'ブラウザ保存データ（localStorage）の JSON 読み込みに失敗しました。既存データ保護のため自動保存を一時停止しています。',
+      migratedCount: 0,
+    };
   }
-  return createSeedDocuments();
 }
 
 function loadActiveDocId(docs: LegalDocument[]): string {
@@ -76,8 +104,10 @@ function makeId(prefix: string): string {
 }
 
 export default function App() {
-  const [documents, setDocuments] = useState<LegalDocument[]>(loadInitialDocuments);
-  const [activeDocId, setActiveDocId] = useState<string>(() => loadActiveDocId(documents));
+  const [initialState] = useState<InitialLoadResult>(loadInitialState);
+  const [documents, setDocuments] = useState<LegalDocument[]>(initialState.docs);
+  const [storageError, setStorageError] = useState<string | null>(initialState.storageError);
+  const [activeDocId, setActiveDocId] = useState<string>(() => loadActiveDocId(initialState.docs));
   const [activeScreen, setActiveScreen] = useState<AppScreen>('suite');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<'outline' | 'editor' | 'inspector'>('editor');
@@ -87,7 +117,11 @@ export default function App() {
   const [citationDialogOpen, setCitationDialogOpen] = useState(false);
   const [citationActiveArticleId, setCitationActiveArticleId] = useState<string | undefined>(undefined);
   const [clbKnowledgeOpen, setClbKnowledgeOpen] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string>('');
+  const [statusMessage, setStatusMessage] = useState<string>(() =>
+    initialState.migratedCount > 0
+      ? `保存データを現行スキーマへ自動マイグレーションしました（${initialState.migratedCount}件）。`
+      : ''
+  );
 
   const activeDoc = useMemo(
     () => documents.find((d) => d.id === activeDocId) ?? documents[0],
@@ -111,14 +145,19 @@ export default function App() {
   }, [activeDoc, numbers, documents]);
 
   useEffect(() => {
+    if (storageError) {
+      // Do not overwrite potentially recoverable raw localStorage data while corrupted state is active
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(documents));
     } catch {
       setStatusMessage('ブラウザ保存容量の上限により自動保存できませんでした。');
     }
-  }, [documents]);
+  }, [documents, storageError]);
 
   useEffect(() => {
+    if (storageError) return;
     try {
       if (activeDoc?.id) {
         localStorage.setItem(ACTIVE_DOC_KEY, activeDoc.id);
@@ -126,7 +165,7 @@ export default function App() {
     } catch {
       // ignore
     }
-  }, [activeDoc?.id]);
+  }, [activeDoc?.id, storageError]);
 
   const announce = (msg: string) => {
     setStatusMessage(msg);
@@ -244,14 +283,35 @@ export default function App() {
 
   const handleResetSeed = () => {
     const seeded = createSeedDocuments();
-    setDocuments(seeded);
-    setActiveDocId(seeded[0].id);
+    const migrated = migrateDocumentCollection(seeded);
+    const nextDocs = migrated.ok ? migrated.docs : seeded;
+    setStorageError(null);
+    setDocuments(nextDocs);
+    setActiveDocId(nextDocs[0].id);
     setSelectedNodeId(null);
     announce('就業規則・セキュリティ規程などの初期モデル文書を復元しました。');
   };
 
+  const handleDownloadCorruptedBackup = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY) ?? '';
+      const blob = new Blob([raw], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `reguladraft-corrupted-storage-${new Date().toISOString().slice(0, 10)}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      announce('既存の生保存データをローカル保存しました。');
+    } catch {
+      announce('既存保存データの抽出に失敗しました。');
+    }
+  };
+
   const handleExportJson = () => {
-    const blob = new Blob([JSON.stringify(activeDoc, null, 2)], {
+    const migrated = migrateDocument(activeDoc);
+    const payloadDoc = migrated ? migrated.doc : activeDoc;
+    const blob = new Blob([JSON.stringify(payloadDoc, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
@@ -261,6 +321,20 @@ export default function App() {
     a.click();
     URL.revokeObjectURL(url);
     announce('作業データをJSONとしてローカル保存しました。');
+  };
+
+  const handleExportSuiteBackup = () => {
+    const payload = buildSuiteBackupPayload(documents);
+    const blob = new Blob([payload], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `reguladraft-suite-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    announce(`全規程（${documents.length}件）の一括バックアップJSONを保存しました。`);
   };
 
   const handleAddContainer = (level: ContainerLevel) => {
@@ -627,6 +701,23 @@ export default function App() {
         })}
       </nav>
 
+      {storageError && (
+        <div
+          role="alert"
+          className="shrink-0 border-b border-accent/40 bg-accent/10 px-4 py-2 text-xs text-foreground flex flex-wrap items-center justify-between gap-2"
+        >
+          <span className="font-medium text-accent">{storageError}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" tone="quiet" onClick={handleDownloadCorruptedBackup}>
+              生データを退避保存
+            </Button>
+            <Button size="sm" tone="primary" onClick={handleResetSeed}>
+              初期セットで上書き復旧
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Stage 1: 規程一覧・体系ポータル */}
       {activeScreen === 'suite' && (
         <SuitePortalView
@@ -792,6 +883,7 @@ export default function App() {
           onCreateSnapshot={handleCreateSnapshot}
           onRestoreRevision={handleRestoreRevision}
           onExportJson={handleExportJson}
+          onExportSuiteBackup={handleExportSuiteBackup}
           onStatus={announce}
         />
       )}
@@ -802,12 +894,34 @@ export default function App() {
         initialMode={addDialogMode}
         onClose={() => setAddDialogOpen(false)}
         onAddDocument={(added, msg) => {
-          setDocuments((prev) => [added, ...prev]);
-          setActiveDocId(added.id);
+          const migrated = migrateDocument(added)?.doc ?? added;
+          setStorageError(null);
+          setDocuments((prev) => [migrated, ...prev]);
+          setActiveDocId(migrated.id);
           setSelectedNodeId('doc-meta');
           setMobilePane('editor');
           setActiveScreen('edit');
-          announce(msg || `「${added.meta.title}」を追加しました。`);
+          announce(msg || `「${migrated.meta.title}」を追加しました。`);
+        }}
+        onRestoreSuiteBackup={(restoredDocs, msg) => {
+          const idMap = new Map<string, string>();
+          for (const d of restoredDocs) {
+            idMap.set(d.id, makeId('doc'));
+          }
+          const normalized = restoredDocs.map((d) => ({
+            ...d,
+            id: idMap.get(d.id) ?? makeId('doc'),
+            delegatedFromDocId: d.delegatedFromDocId ? (idMap.get(d.delegatedFromDocId) ?? d.delegatedFromDocId) : undefined,
+            delegatedToDocIds: d.delegatedToDocIds?.map((tid) => idMap.get(tid) ?? tid),
+          }));
+          setStorageError(null);
+          setDocuments((prev) => [...normalized, ...prev]);
+          if (normalized[0]) {
+            setActiveDocId(normalized[0].id);
+            setSelectedNodeId('doc-meta');
+          }
+          setActiveScreen('suite');
+          announce(msg || `${normalized.length}件の文書を追加復元しました。`);
         }}
       />
 

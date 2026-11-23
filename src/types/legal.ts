@@ -162,8 +162,209 @@ export interface DocumentRevision {
 
 export type DocumentLifecycleStatus = 'active' | 'under_revision' | 'repealed';
 
+export const CURRENT_SCHEMA_VERSION = 2;
+
+export type AkomaNtosoVersion = '3.0' | '3.1';
+
+export type ValidationStage = 'syntax' | 'schema' | 'semantic';
+
+export interface PreservedXmlFragment {
+  id: string;
+  context:
+    | 'meta'
+    | 'preface'
+    | 'preamble'
+    | 'body'
+    | 'conclusions'
+    | 'attachments'
+    | 'proprietary'
+    | 'article'
+    | 'paragraph'
+    | 'other';
+  parentEid?: string;
+  tagName: string;
+  namespaceUri?: string;
+  reason: 'unsupported_standard_element' | 'external_namespace' | 'proprietary_extension';
+  rawXml: string;
+}
+
+export interface XmlImportReport {
+  importedAt: string;
+  sourceFormat: 'akn_3_0' | 'akn_3_1' | 'egov' | 'unknown';
+  detectedVersionAttr?: string;
+  importedArticlesCount: number;
+  importedContainersCount: number;
+  importedEntitiesCount: number;
+  preservedFragmentsCount: number;
+  warnings: string[];
+  schemaIssues?: XmlValidationIssue[];
+}
+
+export interface AkomaNtosoValidationSummary {
+  targetVersion: AkomaNtosoVersion;
+  syntaxPassed: boolean;
+  schemaCheckMode: 'built_in_rules_only';
+  xsdValidated: false;
+  xsdNotice: string;
+  schemaRuleErrors: number;
+  semanticErrors: number;
+  warnings: number;
+  issues: XmlValidationIssue[];
+}
+
+// === Phase 2〜4 拡張向けセキュリティガバナンス基盤型（データモデル土台） ===
+
+export type ThresholdOperator = 'lte' | 'lt' | 'eq' | 'gte' | 'within';
+export type DurationUnit = 'minute' | 'hour' | 'day' | 'month' | 'year';
+
+export interface StructuredDurationThreshold {
+  value: number;
+  unit: DurationUnit;
+  operator: ThresholdOperator;
+  trigger?: string;
+}
+
+export type RequirementModality = 'obligation' | 'prohibition' | 'permission';
+export type RequirementStatus = 'draft' | 'approved' | 'retired';
+
+export type TargetScopeCategory =
+  | 'information_asset'
+  | 'hardware'
+  | 'server'
+  | 'network'
+  | 'cloud_service'
+  | 'saas'
+  | 'application'
+  | 'data'
+  | 'user_role'
+  | 'vendor_third_party'
+  | 'prod_dev_stage_env';
+
+export interface SecurityRequirement {
+  id: string;
+  ruleId: string;
+  title: string;
+  category: string;
+  modality: RequirementModality;
+  subjectEntityId?: string;
+  subjectText: string;
+  targetScopes: TargetScopeCategory[];
+  targetDescription: string;
+  action: string;
+  condition?: string;
+  deadline?: StructuredDurationThreshold;
+  frequency?: StructuredDurationThreshold;
+  applicabilityNote?: string;
+  exceptionSummary?: string;
+  approvalRoleEntityId?: string;
+  evidenceIds: string[];
+  verificationMethod?: string;
+  riskIds: string[];
+  controlIds: string[];
+  sourceArticleId: string;
+  sourceExtractedRuleId?: string;
+  status: RequirementStatus;
+}
+
+export interface SecurityRisk {
+  id: string;
+  riskId: string;
+  title: string;
+  description: string;
+  threatCategory?: string;
+  inherentImpact: 'critical' | 'high' | 'medium' | 'low';
+  residualRiskLevel?: 'critical' | 'high' | 'medium' | 'low';
+  relatedControlIds: string[];
+}
+
+export type ControlType = 'preventive' | 'detective' | 'corrective';
+export type FrameworkId = 'NIST_CSF_2_0' | 'ISO_27001_2022' | 'CIS_CONTROLS_V8' | 'OTHER';
+
+export interface FrameworkMapping {
+  framework: FrameworkId;
+  frameworkVersion: string;
+  controlCode: string;
+  controlTitle?: string;
+  coverage: 'full' | 'partial' | 'planned';
+}
+
+export interface SecurityControl {
+  id: string;
+  controlId: string;
+  title: string;
+  objective: string;
+  controlType: ControlType;
+  ownerEntityId?: string;
+  frameworkMappings: FrameworkMapping[];
+}
+
+export interface ImplementationMethod {
+  id: string;
+  requirementId: string;
+  title: string;
+  procedureSummary: string;
+  technicalMechanism?: string;
+  ownerEntityId?: string;
+  status: 'planned' | 'implemented' | 'operating';
+}
+
+export interface EvidenceDefinition {
+  id: string;
+  title: string;
+  artifactType: string;
+  collectionMethod: string;
+  retentionPeriod?: StructuredDurationThreshold;
+  custodianEntityId?: string;
+}
+
+export type ExceptionStatus = 'requested' | 'approved' | 'expired' | 'closed';
+
+export interface ExceptionRecord {
+  id: string;
+  exceptionId: string;
+  requirementId: string;
+  reason: string;
+  targetScope: string;
+  riskLevel: 'critical' | 'high' | 'medium' | 'low';
+  compensatingControls: string;
+  approverEntityId?: string;
+  approvedAt?: string;
+  expiresAt: string;
+  reviewDueAt?: string;
+  status: ExceptionStatus;
+}
+
+export type ControlMaturityStatus =
+  | 'designed'
+  | 'implemented'
+  | 'operating'
+  | 'verified'
+  | 'needs_improvement'
+  | 'unassessed';
+
+export interface AssessmentRecord {
+  id: string;
+  targetType: 'control' | 'requirement';
+  targetId: string;
+  maturityStatus: ControlMaturityStatus;
+  assessedAt?: string;
+  assessorEntityId?: string;
+  findings?: string;
+}
+
+export interface ResponsibilityAssignment {
+  requirementId: string;
+  policyOwnerId?: string;
+  controlOwnerId?: string;
+  operatorIds: string[];
+  reviewerIds: string[];
+  approverIds: string[];
+  auditorIds: string[];
+}
+
 export interface LegalDocument {
   id: string;
+  schemaVersion?: number;
   meta: DocumentMeta;
   style: StyleConfig;
   preamble: string;
@@ -180,6 +381,18 @@ export interface LegalDocument {
   hierarchyRank?: number;
   delegatedFromDocId?: string;       // 委任元規程ID
   delegatedToDocIds?: string[];      // 委任先規程ID一覧
+  // Phase 1: AKN XML 往復変換時の未対応要素保持・検証レポート
+  preservedXmlFragments?: PreservedXmlFragment[];
+  lastXmlImportReport?: XmlImportReport;
+  // Phase 2〜4 土台: セキュリティ要求事項・統制・リスク等（JSON正本）
+  securityRequirements?: SecurityRequirement[];
+  securityRisks?: SecurityRisk[];
+  securityControls?: SecurityControl[];
+  implementations?: ImplementationMethod[];
+  evidenceDefinitions?: EvidenceDefinition[];
+  exceptions?: ExceptionRecord[];
+  assessments?: AssessmentRecord[];
+  responsibilities?: ResponsibilityAssignment[];
   updatedAt: string;
 }
 
@@ -208,7 +421,8 @@ export interface ExtractedLegalRule {
 }
 
 export interface XmlValidationIssue {
-  severity: 'error' | 'warning';
+  stage?: ValidationStage;
+  severity: 'error' | 'warning' | 'info';
   code: string;
   message: string;
   targetId?: string;
