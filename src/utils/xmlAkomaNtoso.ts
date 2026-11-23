@@ -70,21 +70,39 @@ export function toJapaneseImperialDate(isoDate: string): string {
 function renderSemanticInline(
   text: string,
   doc: LegalDocument,
-  version: AkomaNtosoVersion
+  version: AkomaNtosoVersion,
+  eIdPrefix: string
 ): string {
   if (version !== '2.0' || !doc.entities || doc.entities.length === 0 || !text) {
     return escapeXml(text || '');
   }
-  let current = escapeXml(text);
-  const entities = [...doc.entities].sort((a, b) => b.name.length - a.name.length);
+  const entities = [...doc.entities]
+    .filter((e) => e.name.trim().length > 0)
+    .sort((a, b) => b.name.length - a.name.length);
+  if (entities.length === 0) return escapeXml(text);
+
+  const entityByEscapedName = new Map<string, (typeof entities)[number]>();
+  const escapedPatterns: string[] = [];
   for (const ent of entities) {
     const escName = escapeXml(ent.name);
-    if (!current.includes(escName)) continue;
-    const tag = ent.kind === 'role' ? 'role' : ent.kind === 'organization' ? 'organization' : 'term';
-    const pattern = new RegExp(`(?<!<[^>]*)(${escName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?![^<]*>)`, 'g');
-    current = current.replace(pattern, `<${tag} refersTo="#${escapeXml(ent.id)}">${escName}</${tag}>`);
+    if (!entityByEscapedName.has(escName)) {
+      entityByEscapedName.set(escName, ent);
+      escapedPatterns.push(escName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    }
   }
-  return current;
+  if (escapedPatterns.length === 0) return escapeXml(text);
+
+  const escapedText = escapeXml(text);
+  const pattern = new RegExp(`(${escapedPatterns.join('|')})`, 'g');
+  let seq = 0;
+  return escapedText.replace(pattern, (matched) => {
+    const ent = entityByEscapedName.get(matched);
+    if (!ent) return matched;
+    seq += 1;
+    const tag = ent.kind === 'role' ? 'role' : ent.kind === 'organization' ? 'organization' : 'term';
+    const inlineEid = `${eIdPrefix}__${tag}_${seq}`;
+    return `<${tag} eId="${escapeXml(inlineEid)}" refersTo="#${escapeXml(ent.id)}">${matched}</${tag}>`;
+  });
 }
 
 function renderItemXml(
@@ -107,22 +125,20 @@ function renderItemXml(
   lines.push(`${indent(level)}<item eId="${escapeXml(itemEid)}"${delAttr}>`);
   lines.push(`${indent(level + 1)}<num>${escapeXml(prefix)}</num>`);
   if (item.isDeleted) {
-    lines.push(`${indent(level + 1)}<content><p>削除</p></content>`);
+    lines.push(`${indent(level + 1)}<p>削除</p>`);
   } else {
-    lines.push(`${indent(level + 1)}<content>`);
-    lines.push(`${indent(level + 2)}<p>${renderSemanticInline(item.content || '', doc, version)}</p>`);
-    lines.push(`${indent(level + 1)}</content>`);
+    lines.push(`${indent(level + 1)}<p>${renderSemanticInline(item.content || '', doc, version, itemEid)}</p>`);
   }
 
   if (item.children.length > 0) {
     const childBranches = computeItemNumbers(item.children, doc.style.branchStartFrom);
-    lines.push(`${indent(level + 1)}<list eId="${escapeXml(itemEid)}__list">`);
+    lines.push(`${indent(level + 1)}<blockList eId="${escapeXml(itemEid)}__list">`);
     item.children.forEach((child, idx) => {
       lines.push(
         ...renderItemXml(child, idx, depth + 1, itemEid, doc, childBranches, level + 2, version)
       );
     });
-    lines.push(`${indent(level + 1)}</list>`);
+    lines.push(`${indent(level + 1)}</blockList>`);
   }
 
   lines.push(`${indent(level)}</item>`);
@@ -139,6 +155,7 @@ function renderParagraphXml(
 ): string[] {
   const paraNum = index + 1;
   const paraEid = `${articleEid}__para_${paraNum}`;
+  const contentEid = `${paraEid}__content`;
   const lines: string[] = [];
   const numLabel =
     paraNum === 1 && doc.style.omitFirstParagraphNum
@@ -150,25 +167,32 @@ function renderParagraphXml(
     lines.push(`${indent(level + 1)}<num>${escapeXml(numLabel)}</num>`);
   }
 
+  lines.push(`${indent(level + 1)}<content eId="${escapeXml(contentEid)}">`);
   if (para.items.length > 0) {
     const itemBranches = computeItemNumbers(para.items, doc.style.branchStartFrom);
-    lines.push(`${indent(level + 1)}<list eId="${escapeXml(paraEid)}__list">`);
+    lines.push(`${indent(level + 2)}<blockList eId="${escapeXml(paraEid)}__list">`);
     if (para.content.trim()) {
-      lines.push(`${indent(level + 2)}<intro>`);
-      lines.push(`${indent(level + 3)}<p>${renderSemanticInline(para.content, doc, version)}</p>`);
-      lines.push(`${indent(level + 2)}</intro>`);
+      lines.push(
+        `${indent(level + 3)}<listIntroduction>${renderSemanticInline(
+          para.content,
+          doc,
+          version,
+          `${paraEid}__intro`
+        )}</listIntroduction>`
+      );
     }
     para.items.forEach((item, idx) => {
       lines.push(
-        ...renderItemXml(item, idx, 0, paraEid, doc, itemBranches, level + 2, version)
+        ...renderItemXml(item, idx, 0, paraEid, doc, itemBranches, level + 3, version)
       );
     });
-    lines.push(`${indent(level + 1)}</list>`);
+    lines.push(`${indent(level + 2)}</blockList>`);
   } else {
-    lines.push(`${indent(level + 1)}<content>`);
-    lines.push(`${indent(level + 2)}<p>${renderSemanticInline(para.content || '', doc, version)}</p>`);
-    lines.push(`${indent(level + 1)}</content>`);
+    lines.push(
+      `${indent(level + 2)}<p>${renderSemanticInline(para.content || '', doc, version, paraEid)}</p>`
+    );
   }
+  lines.push(`${indent(level + 1)}</content>`);
 
   lines.push(`${indent(level)}</paragraph>`);
   return lines;
@@ -195,13 +219,17 @@ function renderArticleXml(
       : '';
   lines.push(`${indent(level)}<article eId="${escapeXml(eid)}"${roleAttr}${statusAttr}>`);
   if (article.caption.trim()) {
-    lines.push(`${indent(level + 1)}<heading>${escapeXml(`（${article.caption.trim()}）`)}</heading>`);
+    lines.push(
+      `${indent(level + 1)}<heading eId="${escapeXml(eid)}__heading">${escapeXml(
+        `（${article.caption.trim()}）`
+      )}</heading>`
+    );
   }
   lines.push(`${indent(level + 1)}<num>${escapeXml(label)}</num>`);
 
   if (article.isDeleted) {
     lines.push(`${indent(level + 1)}<paragraph eId="${escapeXml(eid)}__para_1">`);
-    lines.push(`${indent(level + 2)}<content><p>削除</p></content>`);
+    lines.push(`${indent(level + 2)}<content eId="${escapeXml(eid)}__para_1__content"><p>削除</p></content>`);
     lines.push(`${indent(level + 1)}</paragraph>`);
   } else {
     article.paragraphs.forEach((para, idx) => {
@@ -229,7 +257,9 @@ function renderContainerXml(
   lines.push(`${indent(level)}<${tag} eId="${escapeXml(eid)}">`);
   lines.push(`${indent(level + 1)}<num>${escapeXml(label)}</num>`);
   if (node.title.trim()) {
-    lines.push(`${indent(level + 1)}<heading>${escapeXml(node.title.trim())}</heading>`);
+    lines.push(
+      `${indent(level + 1)}<heading eId="${escapeXml(eid)}__heading">${escapeXml(node.title.trim())}</heading>`
+    );
   }
 
   for (const child of node.children) {
@@ -254,7 +284,7 @@ function renderProvisionNode(
 }
 
 /**
- * Render AKN 2.0 (AKN 3.1) schedule / table attachments
+ * Render AKN 2.0 (AKN 3.1) schedule / table inside <body>
  */
 function renderAppendixV2(
   appdx: LegalDocument['appendices'][number],
@@ -262,12 +292,11 @@ function renderAppendixV2(
 ): string[] {
   const lines: string[] = [];
   const sEid = `sch_${aIdx + 1}`;
-  lines.push(`    <component eId="cmp_${sEid}">`);
   lines.push(`      <schedule eId="${sEid}">`);
-  lines.push(`        <num>${escapeXml(appdx.title)}</num>`);
-  lines.push('        <mainBody>');
+  lines.push(`        <heading eId="${sEid}__heading">${escapeXml(appdx.title)}</heading>`);
+  lines.push(`        <content eId="${sEid}__content">`);
   lines.push(`          <table eId="${sEid}__tbl">`);
-  
+
   if (appdx.headers.length > 0) {
     lines.push('            <colgroup>');
     appdx.headers.forEach((_, cIdx) => {
@@ -293,9 +322,8 @@ function renderAppendixV2(
   });
   lines.push('            </tbody>');
   lines.push('          </table>');
-  lines.push('        </mainBody>');
+  lines.push('        </content>');
   lines.push('      </schedule>');
-  lines.push('    </component>');
   return lines;
 }
 
@@ -304,23 +332,66 @@ function renderAppendixV2(
  */
 function renderAppendixV1(
   appdx: LegalDocument['appendices'][number],
-  aIdx: number
+  aIdx: number,
+  workUri: string,
+  pubDate: string,
+  effDate: string
 ): string[] {
   const lines: string[] = [];
   const aEid = `appdx_${aIdx + 1}`;
+  const attWork = `${workUri}/appendix_${aIdx + 1}`;
+  const attExpr = `${attWork}/jpn@${effDate}`;
+  const attManif = `${attExpr}/main.xml`;
   lines.push(`      <attachment eId="${aEid}">`);
-  lines.push(`        <doc name="appendixTable"><mainBody><p><docTitle>${escapeXml(appdx.title)}</docTitle></p><table eId="${aEid}__tbl">`);
+  lines.push('        <doc name="appendixTable">');
+  lines.push('          <meta>');
+  lines.push('            <identification source="#reguladraft">');
+  lines.push('              <FRBRWork>');
+  lines.push(`                <FRBRthis value="${escapeXml(attWork)}/!main"/>`);
+  lines.push(`                <FRBRuri value="${escapeXml(attWork)}"/>`);
+  lines.push(`                <FRBRdate date="${escapeXml(pubDate)}" name="制定・公布"/>`);
+  lines.push('                <FRBRauthor href="#author"/>');
+  lines.push('                <FRBRcountry value="jp"/>');
+  lines.push('              </FRBRWork>');
+  lines.push('              <FRBRExpression>');
+  lines.push(`                <FRBRthis value="${escapeXml(attExpr)}/!main"/>`);
+  lines.push(`                <FRBRuri value="${escapeXml(attExpr)}"/>`);
+  lines.push(`                <FRBRdate date="${escapeXml(effDate)}" name="施行"/>`);
+  lines.push('                <FRBRauthor href="#reguladraft"/>');
+  lines.push('                <FRBRlanguage language="jpn"/>');
+  lines.push('              </FRBRExpression>');
+  lines.push('              <FRBRManifestation>');
+  lines.push(`                <FRBRthis value="${escapeXml(attManif)}"/>`);
+  lines.push(`                <FRBRuri value="${escapeXml(attManif)}"/>`);
+  lines.push(`                <FRBRdate date="${new Date().toISOString().slice(0, 10)}" name="生成"/>`);
+  lines.push('                <FRBRauthor href="#reguladraft"/>');
+  lines.push('              </FRBRManifestation>');
+  lines.push('            </identification>');
+  lines.push('          </meta>');
+  lines.push('          <mainBody>');
+  lines.push(`            <p><docTitle>${escapeXml(appdx.title)}</docTitle></p>`);
+  lines.push(`            <table eId="${aEid}__tbl">`);
   if (appdx.headers.length > 0) {
-    lines.push('          <tr>');
-    appdx.headers.forEach((h) => lines.push(`            <th><p>${escapeXml(h)}</p></th>`));
-    lines.push('          </tr>');
+    lines.push('              <thead>');
+    lines.push(`                <tr eId="${aEid}__row_h">`);
+    appdx.headers.forEach((h, hIdx) =>
+      lines.push(`                  <th eId="${aEid}__cell_h_${hIdx + 1}"><p>${escapeXml(h)}</p></th>`)
+    );
+    lines.push('                </tr>');
+    lines.push('              </thead>');
   }
-  appdx.rows.forEach((row) => {
-    lines.push('          <tr>');
-    row.forEach((cell) => lines.push(`            <td><p>${escapeXml(cell)}</p></td>`));
-    lines.push('          </tr>');
+  lines.push('              <tbody>');
+  appdx.rows.forEach((row, rIdx) => {
+    lines.push(`                <tr eId="${aEid}__row_${rIdx + 1}">`);
+    row.forEach((cell, cIdx) =>
+      lines.push(`                  <td eId="${aEid}__cell_${rIdx + 1}_${cIdx + 1}"><p>${escapeXml(cell)}</p></td>`)
+    );
+    lines.push('                </tr>');
   });
-  lines.push('        </table></mainBody></doc>');
+  lines.push('              </tbody>');
+  lines.push('            </table>');
+  lines.push('          </mainBody>');
+  lines.push('        </doc>');
   lines.push('      </attachment>');
   return lines;
 }
@@ -346,16 +417,19 @@ export function serializeToAkomaNtoso(
   const pubEraDate = toJapaneseImperialDate(pubDate);
   const effEraDate = toJapaneseImperialDate(effDate);
 
-  // In AKN 2.0 (3.1), <regulation> is a direct first-class document root element for internal rules
-  // In AKN 1.0 (3.0), <act name="regulation"> is used
+  // Use <act> from @@documentType; in both AKN 3.0 and 3.1 (<regulation> is a body hierarchy element, not a root documentType)
   const isRegulationKind =
     doc.meta.kind === 'regulation' || doc.meta.kind === 'guideline' || doc.meta.kind === 'circular';
-  const rootTag = isV2 && isRegulationKind ? 'regulation' : 'act';
+  const rootTag = 'act';
   const rootNameAttr = !isV2 && isRegulationKind ? ' name="regulation"' : isV2 ? ' name="corporate_regulation"' : ' name="act"';
 
   // Analysis / Definitions extraction for AKN 3.1
   const entities = doc.entities && doc.entities.length > 0 ? doc.entities : [];
   const definedTerms = entities.length === 0 && isV2 ? extractDefinedTerms(doc, nums) : [];
+  const branchEntries = Array.from(nums.entries()).filter(([_, info]) => info.branchChain.length > 0);
+  const mainArticles = flattenArticles(doc.provisions);
+  const firstArticle = mainArticles[0];
+  const firstArtEid = firstArticle ? nums.get(firstArticle.id)?.aknEid : undefined;
 
   const lines: string[] = ['<?xml version="1.0" encoding="UTF-8"?>'];
 
@@ -387,7 +461,7 @@ export function serializeToAkomaNtoso(
     lines.push(`          <FRBRdate date="${escapeXml(pubDate)}" name="制定・公布"/>`);
   }
 
-  lines.push(`          <FRBRauthor href="#${escapeXml(doc.meta.department || 'author')}"/>`);
+  lines.push('          <FRBRauthor href="#author"/>');
   lines.push('          <FRBRcountry value="jp"/>');
   lines.push(`          <FRBRnumber value="${escapeXml(doc.meta.lawNum || doc.meta.num || '1')}"/>`);
   lines.push('        </FRBRWork>');
@@ -414,6 +488,14 @@ export function serializeToAkomaNtoso(
   lines.push('        </FRBRManifestation>');
   lines.push('      </identification>');
 
+  // Schema <meta> order: identification, publication?, classification*, lifecycle*, workflow*, analysis*, temporalData*, references*, notes*, proprietary*, presentation*
+  if (isV2) {
+    lines.push('      <classification source="#reguladraft">');
+    lines.push('        <keyword value="cybersecurity" showAs="サイバーセキュリティ・情報管理" dictionary="#lexSecurityFramework"/>');
+    lines.push(`        <keyword value="${escapeXml(doc.meta.kind)}" showAs="${escapeXml(doc.meta.title)}" dictionary="#companyRegulations"/>`);
+    lines.push('      </classification>');
+  }
+
   lines.push('      <lifecycle source="#reguladraft">');
   lines.push(`        <eventRef date="${escapeXml(effDate)}" eId="evt_effective" source="#ro_1" type="generation"/>`);
   if (doc.status === 'repealed') {
@@ -423,65 +505,78 @@ export function serializeToAkomaNtoso(
   }
   lines.push('      </lifecycle>');
 
-  if (isV2) {
-    lines.push('      <classification source="#reguladraft">');
-    lines.push('        <keyword value="cybersecurity" showAs="サイバーセキュリティ・情報管理" dictionary="#lexSecurityFramework"/>');
-    lines.push(`        <keyword value="${escapeXml(doc.meta.kind)}" showAs="${escapeXml(doc.meta.title)}" dictionary="#companyRegulations"/>`);
-    lines.push('      </classification>');
-  }
-
-  // In AKN 2.0 (AKN 3.1), <analysis> contains formal <definitions> and <mappings>
-  if (isV2 && (entities.length > 0 || definedTerms.length > 0)) {
+  // Schema <analysis> order: ..., mappings?, otherReferences*, definitions?, otherAnalysis*
+  if (isV2 && (branchEntries.length > 0 || entities.length > 0 || definedTerms.length > 0)) {
     lines.push('      <analysis source="#reguladraft">');
-    lines.push('        <definitions source="#reguladraft">');
-    if (entities.length > 0) {
-      entities.forEach((ent) => {
-        const defId = `def_${ent.id}`;
-        const targetArtId = ent.definedArticleId ? nums.get(ent.definedArticleId)?.aknEid : undefined;
-        const headHref = targetArtId ? `#${targetArtId}` : `#art_def`;
-        lines.push(`          <definition id="${escapeXml(defId)}" refersTo="#${escapeXml(ent.id)}">`);
-        lines.push(`            <definitionHead href="${escapeXml(headHref)}"/>`);
-        lines.push(`            <definitionBody href="${escapeXml(headHref)}__para_1"/>`);
-        lines.push('          </definition>');
-      });
-    } else {
-      definedTerms.forEach((dt, dtIdx) => {
-        const defId = `def_${dtIdx + 1}`;
-        const targetArtId = dt.definedInArticleId ? nums.get(dt.definedInArticleId)?.aknEid : undefined;
-        const headHref = targetArtId ? `#${targetArtId}` : `#art_def`;
-        lines.push(`          <definition id="${defId}" refersTo="#term_${dtIdx + 1}">`);
-        lines.push(`            <definitionHead href="${escapeXml(headHref)}"/>`);
-        lines.push(`            <definitionBody href="${escapeXml(headHref)}__para_1"/>`);
-        lines.push('          </definition>');
-      });
-    }
-    lines.push('        </definitions>');
 
-    // AKN 3.1 <mappings> container for tracking renumbering / amendments
-    const branchArticles = Array.from(nums.entries()).filter(([_, info]) => info.branchChain.length > 0);
-    if (branchArticles.length > 0) {
+    if (branchEntries.length > 0) {
       lines.push('        <mappings source="#reguladraft">');
-      branchArticles.forEach(([_, info]) => {
-        const baseNum = info.baseNum;
-        const origEid = `art_${baseNum}`;
+      branchEntries.forEach(([_, info], mIdx) => {
         const currEid = info.aknEid;
-        lines.push(`          <mapping original="#${origEid}" current="#${currEid}" start="#evt_effective"/>`);
+        const origEid = currEid.replace(/__\d+(?:__\d+)*$/, '');
+        lines.push(
+          `          <mapping eId="map_${mIdx + 1}" original="#${escapeXml(origEid)}" current="#${escapeXml(currEid)}" start="#evt_effective"/>`
+        );
       });
       lines.push('        </mappings>');
     }
+
+    if (entities.length > 0 || definedTerms.length > 0) {
+      lines.push('        <definitions source="#reguladraft">');
+      if (entities.length > 0) {
+        entities.forEach((ent) => {
+          const defId = `def_${ent.id}`;
+          const targetArtEid = ent.definedArticleId ? nums.get(ent.definedArticleId)?.aknEid : undefined;
+          const resolvedArtEid = targetArtEid || firstArtEid;
+          const headHref = resolvedArtEid ? `#${resolvedArtEid}` : '#body';
+          const bodyHref = resolvedArtEid ? `#${resolvedArtEid}__para_1` : '#body';
+          lines.push(`          <definition eId="${escapeXml(defId)}" refersTo="#${escapeXml(ent.id)}">`);
+          lines.push(`            <definitionHead href="${escapeXml(headHref)}"/>`);
+          lines.push(`            <definitionBody href="${escapeXml(bodyHref)}"/>`);
+          lines.push('          </definition>');
+        });
+      } else {
+        definedTerms.forEach((dt, dtIdx) => {
+          const defId = `def_${dtIdx + 1}`;
+          const targetArtEid = dt.definedInArticleId ? nums.get(dt.definedInArticleId)?.aknEid : undefined;
+          const resolvedArtEid = targetArtEid || firstArtEid;
+          const headHref = resolvedArtEid ? `#${resolvedArtEid}` : '#body';
+          const bodyHref = resolvedArtEid ? `#${resolvedArtEid}__para_1` : '#body';
+          lines.push(`          <definition eId="${defId}" refersTo="#term_${dtIdx + 1}">`);
+          lines.push(`            <definitionHead href="${escapeXml(headHref)}"/>`);
+          lines.push(`            <definitionBody href="${escapeXml(bodyHref)}"/>`);
+          lines.push('          </definition>');
+        });
+      }
+      lines.push('        </definitions>');
+    }
+
     lines.push('      </analysis>');
   }
 
   lines.push('      <references source="#reguladraft">');
   lines.push(
-    `        <TLCOrganization eId="author" href="/ontology/organization/jp/${escapeXml(
+    '        <TLCOrganization eId="reguladraft" href="/ontology/organization/jp/reguladraft" showAs="RegulaDraft"/>'
+  );
+  lines.push(
+    `        <TLCOrganization eId="author" href="/ontology/organization/jp/${encodeURIComponent(
       doc.meta.department || 'org'
     )}" showAs="${escapeXml(doc.meta.department || '制定機関')}"/>`
   );
+  lines.push(
+    '        <TLCRole eId="ro_1" href="/ontology/role/jp/editor" showAs="規程整備担当"/>'
+  );
   if (isV2) {
+    lines.push(
+      '        <TLCReference eId="lexSecurityFramework" name="thesaurus" href="/ontology/thesaurus/reguladraft/security_framework" showAs="サイバーセキュリティ規程分類体系"/>'
+    );
+    lines.push(
+      '        <TLCReference eId="companyRegulations" name="thesaurus" href="/ontology/thesaurus/reguladraft/company_regulations" showAs="社内規程種別体系"/>'
+    );
+
     // 本文中で実際に使用されている機能役割のみ TLCConcept として宣言 (AKN 3.1)
     const usedRoles = new Set<string>();
-    for (const a of flattenArticles(doc.provisions)) {
+    for (const a of mainArticles) {
       const r = normalizeSemanticRole(a.semanticRole);
       if (r !== 'general') usedRoles.add(r);
     }
@@ -563,7 +658,11 @@ export function serializeToAkomaNtoso(
   if (doc.preamble.trim() || doc.meta.enactingFormula.trim()) {
     lines.push('    <preamble>');
     if (doc.meta.enactingFormula.trim()) {
-      lines.push(`      <formula name="enactingFormula"><p>${escapeXml(doc.meta.enactingFormula.trim())}</p></formula>`);
+      lines.push(
+        `      <formula eId="formula_enacting" name="enactingFormula"><p>${escapeXml(
+          doc.meta.enactingFormula.trim()
+        )}</p></formula>`
+      );
     }
     if (doc.preamble.trim()) {
       for (const p of doc.preamble.split(/\n+/).filter(Boolean)) {
@@ -573,44 +672,45 @@ export function serializeToAkomaNtoso(
     lines.push('    </preamble>');
   }
 
-  lines.push('    <body>');
-  for (const node of doc.provisions) {
-    lines.push(...renderProvisionNode(node, nums, doc, 3, version));
-  }
-  lines.push('    </body>');
-
-  if (doc.supplProvisions.length > 0) {
-    lines.push('    <conclusions>');
+  lines.push('    <body eId="body">');
+  const hasBodyContent =
+    doc.provisions.length > 0 ||
+    doc.supplProvisions.length > 0 ||
+    (isV2 && doc.appendices.length > 0);
+  if (!hasBodyContent) {
+    lines.push('      <paragraph eId="para_empty" status="incomplete">');
+    lines.push('        <content eId="para_empty__content"><p/></content>');
+    lines.push('      </paragraph>');
+  } else {
+    for (const node of doc.provisions) {
+      lines.push(...renderProvisionNode(node, nums, doc, 3, version));
+    }
     doc.supplProvisions.forEach((suppl, sIdx) => {
       const sEid = `suppl_${sIdx + 1}`;
-      lines.push(`      <container eId="${sEid}" name="supplProvision">`);
-      lines.push(`        <p><docStage>${escapeXml(suppl.title || '附則')}</docStage></p>`);
+      lines.push(`      <transitional eId="${sEid}">`);
+      lines.push(`        <heading eId="${sEid}__heading">${escapeXml(suppl.title || '附則')}</heading>`);
       for (const art of suppl.articles) {
         lines.push(...renderArticleXml(art, nums, doc, 4, version));
       }
       suppl.paragraphs.forEach((p, pIdx) => {
         lines.push(...renderParagraphXml(p, pIdx, sEid, doc, 4, version));
       });
-      lines.push('      </container>');
+      lines.push('      </transitional>');
     });
-    lines.push('    </conclusions>');
-  }
-
-  if (doc.appendices.length > 0) {
     if (isV2) {
-      // In AKN 3.1, schedules/annexes use <components> structure
-      lines.push('    <components>');
       doc.appendices.forEach((appdx, aIdx) => {
         lines.push(...renderAppendixV2(appdx, aIdx));
       });
-      lines.push('    </components>');
-    } else {
-      lines.push('    <attachments>');
-      doc.appendices.forEach((appdx, aIdx) => {
-        lines.push(...renderAppendixV1(appdx, aIdx));
-      });
-      lines.push('    </attachments>');
     }
+  }
+  lines.push('    </body>');
+
+  if (!isV2 && doc.appendices.length > 0) {
+    lines.push('    <attachments>');
+    doc.appendices.forEach((appdx, aIdx) => {
+      lines.push(...renderAppendixV1(appdx, aIdx, workUri, pubDate, effDate));
+    });
+    lines.push('    </attachments>');
   }
 
   lines.push(`  </${rootTag}>`, '</akomaNtoso>');
