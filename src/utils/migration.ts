@@ -97,7 +97,7 @@ function validateInlineFields(raw: Record<string, unknown>, path: string): strin
   return null;
 }
 
-function validateItemNode(raw: unknown, path: string, depth = 0): string | null {
+function validateItemNode(raw: unknown, path: string, depth = 1): string | null {
   if (depth > MAX_ITEM_DEPTH) {
     return `${path}: 号の階層ネストが許容深度(${MAX_ITEM_DEPTH})を超えています。`;
   }
@@ -120,7 +120,7 @@ function validateParagraphNode(raw: unknown, path: string): string | null {
   if (inlineErr) return inlineErr;
   if (!Array.isArray(raw.items)) return `${path}: 号配列(items)が配列ではありません。`;
   for (let i = 0; i < raw.items.length; i += 1) {
-    const err = validateItemNode(raw.items[i], `${path}.items[${i}]`, 0);
+    const err = validateItemNode(raw.items[i], `${path}.items[${i}]`, 1);
     if (err) return err;
   }
   return null;
@@ -137,7 +137,7 @@ function validateArticleNode(raw: unknown, path: string): string | null {
   return null;
 }
 
-function validateProvisionNode(raw: unknown, path: string, depth = 0): string | null {
+function validateProvisionNode(raw: unknown, path: string, depth = 1): string | null {
   if (depth > MAX_PROVISION_DEPTH) {
     return `${path}: 条文・区分の階層ネストが許容深度(${MAX_PROVISION_DEPTH})を超えています。`;
   }
@@ -196,7 +196,7 @@ export function validateLegalDocument(
     return { ok: false, error: '条文配列(provisions)が存在しないか配列ではありません。' };
   }
   for (let i = 0; i < raw.provisions.length; i += 1) {
-    const err = validateProvisionNode(raw.provisions[i], `provisions[${i}]`);
+    const err = validateProvisionNode(raw.provisions[i], `provisions[${i}]`, 1);
     if (err) return { ok: false, error: `文書構造エラー (${err})` };
   }
   if (raw.supplProvisions !== undefined) {

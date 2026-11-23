@@ -7,9 +7,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /**
- * Node.js 22 実行環境向けの軽量・純 JS XML DOM シム（テスト専用）
+ * Node.js 22 実行環境向けの軽量・純 JS XML DOM シム（単体テスト専用）
  * 外部ライブラリを増やさず xmlAkomaNtoso.ts / xmlAkomaNtosoImport.ts の
- * 名前空間・属性・テキストノード（空白/改行保持）・serializer を検証するために使用する。
+ * 基本的な名前空間・属性・テキストノード（空白/改行保持）・serializer を検証するために使用する。
+ * 注意: ブラウザ標準の DOMParser / XMLSerializer の完全代替ではなく、実ブラウザ上の
+ * DOM 挙動（実機確認）を置き換えるものではない。
  */
 function decodeXmlEntities(str) {
   return str.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, ent) => {
@@ -511,15 +513,16 @@ describe('Phase 1: 構造検証と再帰深度制限', () => {
     assert.equal(migRes.reason, 'invalid_structure');
   });
 
-  it('条文・区分階層 provisions の再帰深度制限 (MAX_PROVISION_DEPTH = 10) を強制する', () => {
-    const makeNestedProvisionDoc = (containerDepth) => {
+  it('条文・区分階層 provisions の再帰深度制限 (最初のノードを深度1とし10階層許可・11階層目拒否) を強制する', () => {
+    const makeNestedProvisionDoc = (totalNodeDepth) => {
+      // 末尾の article (1ノード) + 上位 container (totalNodeDepth - 1 ノード) = 計 totalNodeDepth 階層
       let node = {
         kind: 'article',
         id: 'leaf_art',
         caption: '末尾条文',
         paragraphs: [{ id: 'p_leaf', content: '本文', items: [] }],
       };
-      for (let i = 0; i < containerDepth; i += 1) {
+      for (let i = 0; i < totalNodeDepth - 1; i += 1) {
         node = {
           kind: 'container',
           id: `cont_${i}`,
@@ -531,9 +534,12 @@ describe('Phase 1: 構造検証と再帰深度制限', () => {
       return makeMinimalV2Doc({ provisions: [node] });
     };
 
+    // 構造要素数 10 (container 9階層 + leaf article 1) は許可
     const okDoc = makeNestedProvisionDoc(migration.MAX_PROVISION_DEPTH);
     assert.equal(migration.validateLegalDocument(okDoc).ok, true);
+    assert.equal(migration.migrateDocument(okDoc).ok, true);
 
+    // 構造要素数 11 (container 10階層 + leaf article 1) は拒否
     const overDoc = makeNestedProvisionDoc(migration.MAX_PROVISION_DEPTH + 1);
     const valRes = migration.validateLegalDocument(overDoc);
     assert.equal(valRes.ok, false);
@@ -544,7 +550,7 @@ describe('Phase 1: 構造検証と再帰深度制限', () => {
     assert.equal(migRes.reason, 'invalid_structure');
   });
 
-  it('号 items の再帰深度制限 (MAX_ITEM_DEPTH = 10) を強制する', () => {
+  it('号 items の再帰深度制限 (最初の号を深度1とし10階層許可・11階層目拒否) を強制する', () => {
     const makeNestedItemDoc = (itemChainLen) => {
       let item = { id: 'it_leaf', content: '末端号', children: [] };
       for (let i = 1; i < itemChainLen; i += 1) {
@@ -555,11 +561,13 @@ describe('Phase 1: 構造検証と再帰深度制限', () => {
       return doc;
     };
 
-    // depth starts at 0 for paragraph.items[i], so depth=10 corresponds to 11 items deep
-    const okDoc = makeNestedItemDoc(migration.MAX_ITEM_DEPTH + 1);
+    // 号の構造要素数 10 (depth 1〜10) は許可
+    const okDoc = makeNestedItemDoc(migration.MAX_ITEM_DEPTH);
     assert.equal(migration.validateLegalDocument(okDoc).ok, true);
+    assert.equal(migration.migrateDocument(okDoc).ok, true);
 
-    const overDoc = makeNestedItemDoc(migration.MAX_ITEM_DEPTH + 2);
+    // 号の構造要素数 11 (depth 11) は拒否
+    const overDoc = makeNestedItemDoc(migration.MAX_ITEM_DEPTH + 1);
     const valRes = migration.validateLegalDocument(overDoc);
     assert.equal(valRes.ok, false);
     assert.match(valRes.error, /許容深度/);

@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **[AKN output]** 公開出力スタジオおよび `README.md` に、AKN 3.1 (Core v2.0 互換プロファイル) における名前空間（`.../ns/akn/3.0`）・`version="3.1"` 属性・Core v2.0 拡張要素の仕様上の位置付けを明記した。
 - 新規版スナップショット保存時に `snapshot` 内の入れ子 `revisions` を除外し、履歴保存の肥大化を防ぐようにした。
 - **[Data compatibility]** `validateLegalDocument()` に条文・区分階層（`MAX_PROVISION_DEPTH = 10`）および号階層（`MAX_ITEM_DEPTH = 10`）の再帰深度制限を追加し、過度に深いネストを構造検証エラーとして安全に拒否するようにした。
+- **[Data compatibility]** `validateProvisionNode()` と `validateItemNode()` の深度カウントを先頭ノード=1始まりへ統一し、10階層までを許容・11階層目以降を拒否するよう境界値と受入テストを整合させた。
+- `.github/workflows/deploy.yml` に `npm test` および `npm run lint` ステップを追加し、テストと型チェックに成功した場合のみビルドおよび GitHub Pages デプロイへ進む構成とした。
 - **[AKN output]** AKN 3.1 モードの位置付けを「Core v2.0 互換プロファイル・3.0 名前空間（正式な `.../ns/akn/3.1` 準拠および公式 XSD 照合は未実施）」として明確化し、出力 XML 先頭コメント・`<reguladraft:aknStandardVersion>`・UI（出力スタジオ／規程追加モーダル／ヘルプ）・`README.md` の表記を統一した。
 - `IMPROVEMENT_PLAN.md` の Phase 1 ステータスを受入テスト確認済みの「完了」へ更新した。
 
