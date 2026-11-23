@@ -25,6 +25,22 @@ import { extractDefinedTerms, normalizeSemanticRole } from './xmlAudit';
 
 export type { AkomaNtosoVersion };
 
+/**
+ * Akoma Ntoso 名前空間およびバージョン表記の仕様位置付け（AGENTS.md §5.3 準拠）:
+ * 1. 名前空間の扱い:
+ *    手元参照 XSD（akomantoso30.xml）は `.../ns/akn/3.0` を規定する一方、
+ *    Core v2.0 (3.1) 仕様書の Conformance 条項では `.../ns/akn/3.1` が言及されています。
+ *    本アプリの出力では XSD 優先原則（§5.3）に基づき 3.0 / 3.1 両プロファイルとも
+ *    `AKN_NAMESPACE_30`（.../ns/akn/3.0）を出力し、取込時は `AKN_NAMESPACE_31_DRAFT` も
+ *    警告付きの互換プロファイル（案B）として受理します。
+ * 2. `version` 属性の扱い:
+ *    3.1 プロファイル出力時のみルート `<akomaNtoso>` に `version="3.1"` を付与し、
+ *    3.0 プロファイル時は付与しません。未知の version 文字列は受理しません。
+ * 3. Core v2.0 拡張要素の整合性:
+ *    `<act name="corporate_regulation">`、和暦 `calName` / `verbatim`、
+ *    `<analysis><definitions>` / `<mappings>`、`<body><schedule>` 等は
+ *    Core v2.0 仕様ドラフトに基づくプロトタイプ出力であり、公式 3.1 XSD による検証は未実施です。
+ */
 export const AKN_NAMESPACE_30 = 'http://docs.oasis-open.org/legaldocml/ns/akn/3.0';
 export const AKN_NAMESPACE_31_DRAFT = 'http://docs.oasis-open.org/legaldocml/ns/akn/3.1';
 export const REGULADRAFT_NS_31 = 'https://github.com/Lex0xF0C/reguladraft/ns/2.0';
@@ -139,28 +155,47 @@ function renderSemanticInline(
   });
 }
 
+const VALID_INLINE_QNAME_RE = /^[A-Za-z_][A-Za-z0-9._-]*(?::[A-Za-z_][A-Za-z0-9._-]*)?$/;
+const VALID_INLINE_ATTR_RE = /^[A-Za-z_:][A-Za-z0-9._:-]*$/;
+
 function renderInlineNodesXml(
   nodes: InlineXmlNode[],
   inheritedNs?: string
 ): string {
+  if (!Array.isArray(nodes)) return '';
   const parts: string[] = [];
   for (const node of nodes) {
+    if (!node || typeof node !== 'object') continue;
     if (node.kind === 'text') {
-      parts.push(escapeXml(node.text));
+      if (typeof node.text === 'string') {
+        parts.push(escapeXml(node.text));
+      }
       continue;
     }
-    const attrs = node.attributes ? { ...node.attributes } : {};
+    if (node.kind !== 'element') continue;
+    const safeChildren = Array.isArray(node.children) ? node.children : [];
     const nodeNs = node.namespaceUri;
+    const childrenXml = renderInlineNodesXml(safeChildren, nodeNs || inheritedNs);
+    if (typeof node.tagName !== 'string' || !VALID_INLINE_QNAME_RE.test(node.tagName)) {
+      parts.push(childrenXml);
+      continue;
+    }
+    const attrs =
+      node.attributes && typeof node.attributes === 'object' ? { ...node.attributes } : {};
     const isStandardAkn = !nodeNs || nodeNs === AKN_NAMESPACE_30 || nodeNs === AKN_NAMESPACE_31_DRAFT;
     const isPrefixed = node.tagName.includes(':');
     if (nodeNs && !isStandardAkn && nodeNs !== inheritedNs && !isPrefixed && !attrs.xmlns) {
       attrs.xmlns = nodeNs;
     }
     const attrStr = Object.entries(attrs)
-      .filter(([k]) => !isStandardAkn || k !== 'xmlns')
+      .filter(
+        ([k, v]) =>
+          VALID_INLINE_ATTR_RE.test(k) &&
+          typeof v === 'string' &&
+          (!isStandardAkn || k !== 'xmlns')
+      )
       .map(([k, v]) => ` ${k}="${escapeXml(v)}"`)
       .join('');
-    const childrenXml = renderInlineNodesXml(node.children, nodeNs || inheritedNs);
     if (childrenXml.length === 0) {
       parts.push(`<${node.tagName}${attrStr}/>`);
     } else {

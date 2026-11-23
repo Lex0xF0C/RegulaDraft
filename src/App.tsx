@@ -203,13 +203,19 @@ export default function App() {
     announce('引用リンクを解除しました。');
   };
 
+  const createDocumentSnapshot = (source: LegalDocument): LegalDocument => {
+    const cloned = JSON.parse(JSON.stringify(source)) as LegalDocument;
+    delete cloned.revisions;
+    return cloned;
+  };
+
   const handleCreateSnapshot = (name: string, note?: string) => {
     const newRev: DocumentRevision = {
       id: `rev_${Date.now()}`,
       revisionName: name,
       createdAt: new Date().toISOString(),
       note,
-      snapshot: JSON.parse(JSON.stringify(activeDoc)),
+      snapshot: createDocumentSnapshot(activeDoc),
     };
     updateActiveDoc((prev) => ({
       ...prev,
@@ -232,7 +238,7 @@ export default function App() {
         revisionName: `復元直前バックアップ (${new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })})`,
         createdAt: new Date().toISOString(),
         note: `版「${revision.revisionName}」への復元直前の状態`,
-        snapshot: JSON.parse(JSON.stringify(prev)),
+        snapshot: createDocumentSnapshot(prev),
       };
       return {
         ...restoredDoc,
@@ -252,7 +258,7 @@ export default function App() {
       revisionName: baselineName,
       createdAt: new Date().toISOString(),
       note: '改正作業開始時に自動保存された現行基準版',
-      snapshot: JSON.parse(JSON.stringify(activeDoc)),
+      snapshot: createDocumentSnapshot(activeDoc),
     };
     updateActiveDoc((prev) => ({
       ...prev,
@@ -277,7 +283,7 @@ export default function App() {
         revisionName: finalizedName,
         createdAt: new Date().toISOString(),
         note: '改正作業を確定し現行規程化',
-        snapshot: JSON.parse(JSON.stringify(nextDoc)),
+        snapshot: createDocumentSnapshot(nextDoc),
       };
       return {
         ...nextDoc,

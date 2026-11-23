@@ -17,6 +17,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+export const MAX_INLINE_XML_DEPTH = 32;
+export const MAX_REVISION_DEPTH = 2;
+
+const VALID_XML_QNAME_RE = /^[A-Za-z_][A-Za-z0-9._-]*(?::[A-Za-z_][A-Za-z0-9._-]*)?$/;
+const VALID_XML_ATTR_NAME_RE = /^[A-Za-z_:][A-Za-z0-9._:-]*$/;
+
 const VALID_CONTAINER_LEVELS = new Set<ContainerLevel>([
   'part',
   'chapter',
@@ -25,9 +31,75 @@ const VALID_CONTAINER_LEVELS = new Set<ContainerLevel>([
   'division',
 ]);
 
+export function validateInlineXmlNode(raw: unknown, path: string, depth = 0): string | null {
+  if (depth > MAX_INLINE_XML_DEPTH) {
+    return `${path}: インラインXMLのネストが許容深度(${MAX_INLINE_XML_DEPTH})を超えています。`;
+  }
+  if (!isRecord(raw)) {
+    return `${path}: インラインXMLノードがオブジェクトではありません。`;
+  }
+  if (raw.kind === 'text') {
+    if (typeof raw.text !== 'string') {
+      return `${path}: text ノードの text が文字列ではありません。`;
+    }
+    return null;
+  }
+  if (raw.kind === 'element') {
+    if (typeof raw.tagName !== 'string' || !VALID_XML_QNAME_RE.test(raw.tagName)) {
+      return `${path}: element ノードの tagName が有効な XML 要素名ではありません。`;
+    }
+    if (typeof raw.localName !== 'string' || !VALID_XML_QNAME_RE.test(raw.localName)) {
+      return `${path}: element ノードの localName が有効な XML 要素名ではありません。`;
+    }
+    if (raw.namespaceUri !== undefined && typeof raw.namespaceUri !== 'string') {
+      return `${path}: element ノードの namespaceUri が文字列ではありません。`;
+    }
+    if (raw.attributes !== undefined) {
+      if (!isRecord(raw.attributes)) {
+        return `${path}: element ノードの attributes がオブジェクトではありません。`;
+      }
+      for (const [k, v] of Object.entries(raw.attributes)) {
+        if (!VALID_XML_ATTR_NAME_RE.test(k)) {
+          return `${path}: attributes の属性名 "${k}" が有効な XML 属性名ではありません。`;
+        }
+        if (typeof v !== 'string') {
+          return `${path}: attributes["${k}"] の値が文字列ではありません。`;
+        }
+      }
+    }
+    if (!Array.isArray(raw.children)) {
+      return `${path}: element ノードの children が配列ではありません。`;
+    }
+    for (let i = 0; i < raw.children.length; i += 1) {
+      const err = validateInlineXmlNode(raw.children[i], `${path}.children[${i}]`, depth + 1);
+      if (err) return err;
+    }
+    return null;
+  }
+  return `${path}: 不明なインラインノード種別(kind)です。`;
+}
+
+function validateInlineFields(raw: Record<string, unknown>, path: string): string | null {
+  if (raw.inlineSnapshotText !== undefined && typeof raw.inlineSnapshotText !== 'string') {
+    return `${path}: inlineSnapshotText が文字列ではありません。`;
+  }
+  if (raw.inlineNodes !== undefined) {
+    if (!Array.isArray(raw.inlineNodes)) {
+      return `${path}: inlineNodes が配列ではありません。`;
+    }
+    for (let i = 0; i < raw.inlineNodes.length; i += 1) {
+      const err = validateInlineXmlNode(raw.inlineNodes[i], `${path}.inlineNodes[${i}]`, 0);
+      if (err) return err;
+    }
+  }
+  return null;
+}
+
 function validateItemNode(raw: unknown, path: string): string | null {
   if (!isRecord(raw)) return `${path}: 号データがオブジェクトではありません。`;
   if (typeof raw.content !== 'string') return `${path}: 号の本文(content)が文字列ではありません。`;
+  const inlineErr = validateInlineFields(raw, path);
+  if (inlineErr) return inlineErr;
   if (!Array.isArray(raw.children)) return `${path}: 子項目(children)が配列ではありません。`;
   for (let i = 0; i < raw.children.length; i += 1) {
     const err = validateItemNode(raw.children[i], `${path}.children[${i}]`);
@@ -39,6 +111,8 @@ function validateItemNode(raw: unknown, path: string): string | null {
 function validateParagraphNode(raw: unknown, path: string): string | null {
   if (!isRecord(raw)) return `${path}: 項データがオブジェクトではありません。`;
   if (typeof raw.content !== 'string') return `${path}: 項の本文(content)が文字列ではありません。`;
+  const inlineErr = validateInlineFields(raw, path);
+  if (inlineErr) return inlineErr;
   if (!Array.isArray(raw.items)) return `${path}: 号配列(items)が配列ではありません。`;
   for (let i = 0; i < raw.items.length; i += 1) {
     const err = validateItemNode(raw.items[i], `${path}.items[${i}]`);
@@ -85,8 +159,24 @@ export function validateLegalDocument(
   raw: unknown,
   depth = 0
 ): { ok: true } | { ok: false; error: string } {
+  if (depth > MAX_REVISION_DEPTH) {
+    return { ok: false, error: '改版履歴のネストが許容範囲を超えています。' };
+  }
   if (!isRecord(raw)) {
     return { ok: false, error: '文書データがオブジェクト形式ではありません。' };
+  }
+  if (raw.schemaVersion !== undefined) {
+    if (
+      typeof raw.schemaVersion !== 'number' ||
+      !Number.isInteger(raw.schemaVersion) ||
+      raw.schemaVersion < 1 ||
+      raw.schemaVersion > CURRENT_SCHEMA_VERSION
+    ) {
+      return {
+        ok: false,
+        error: `文書の schemaVersion が不正または未対応です（検出値: ${String(raw.schemaVersion)}）。`,
+      };
+    }
   }
   if (!isRecord(raw.meta) || typeof raw.meta.title !== 'string') {
     return { ok: false, error: '文書メタデータ(meta.title)が不正です。' };
@@ -156,16 +246,20 @@ export function validateLegalDocument(
     if (!Array.isArray(raw.revisions)) {
       return { ok: false, error: '版管理履歴(revisions)が配列ではありません。' };
     }
-    if (depth < 2) {
-      for (let i = 0; i < raw.revisions.length; i += 1) {
-        const rev = raw.revisions[i];
-        if (!isRecord(rev) || !isRecord(rev.snapshot)) {
-          return { ok: false, error: `改版履歴[${i}]のスナップショットが不正です。` };
-        }
-        const snapValid = validateLegalDocument(rev.snapshot, depth + 1);
-        if (!snapValid.ok) {
-          return { ok: false, error: `改版履歴[${i}]内: ${snapValid.error}` };
-        }
+    for (let i = 0; i < raw.revisions.length; i += 1) {
+      const rev = raw.revisions[i];
+      if (!isRecord(rev) || !isRecord(rev.snapshot)) {
+        return { ok: false, error: `改版履歴[${i}]のスナップショットが不正です。` };
+      }
+      const snapValid = validateLegalDocument(rev.snapshot, depth + 1);
+      if (!snapValid.ok) {
+        return {
+          ok: false,
+          error:
+            snapValid.error === '改版履歴のネストが許容範囲を超えています。'
+              ? snapValid.error
+              : `改版履歴[${i}]内: ${snapValid.error}`,
+        };
       }
     }
   }
@@ -193,7 +287,14 @@ export type MigrateDocumentResult =
  * - Current version (=== CURRENT_SCHEMA_VERSION): keep as-is after validation
  * - Future version (> CURRENT_SCHEMA_VERSION): reject to prevent downgrade data loss
  */
-export function migrateDocument(raw: unknown): MigrateDocumentResult {
+export function migrateDocument(raw: unknown, depth = 0): MigrateDocumentResult {
+  if (depth > MAX_REVISION_DEPTH) {
+    return {
+      ok: false,
+      reason: 'invalid_structure',
+      error: '改版履歴のネストが許容範囲を超えています。',
+    };
+  }
   if (!isRecord(raw)) {
     return {
       ok: false,
@@ -267,13 +368,16 @@ export function migrateDocument(raw: unknown): MigrateDocumentResult {
           error: `改版履歴 #${i + 1} の形式が不正です。`,
         };
       }
-      const snapRes = migrateDocument(rev.snapshot);
+      const snapRes = migrateDocument(rev.snapshot, depth + 1);
       if (!snapRes.ok) {
         return {
           ok: false,
           reason: snapRes.reason,
           detectedVersion: snapRes.detectedVersion,
-          error: `改版履歴 #${i + 1} 内のデータ検証エラー: ${snapRes.error}`,
+          error:
+            snapRes.error === '改版履歴のネストが許容範囲を超えています。'
+              ? snapRes.error
+              : `改版履歴 #${i + 1} 内のデータ検証エラー: ${snapRes.error}`,
         };
       }
       if (snapRes.migrated) anyChildMigrated = true;
@@ -296,7 +400,7 @@ export function migrateDocument(raw: unknown): MigrateDocumentResult {
     updatedAt: typeof docObj.updatedAt === 'string' && docObj.updatedAt ? docObj.updatedAt : new Date().toISOString(),
   };
 
-  const validation = validateLegalDocument(nextDoc);
+  const validation = validateLegalDocument(nextDoc, depth);
   if (!validation.ok) {
     return {
       ok: false,
@@ -381,15 +485,25 @@ export function parseJsonImportPayload(rawText: string): JsonImportResult {
   }
 
   if (isRecord(parsed) && Array.isArray(parsed.documents)) {
-    if (
-      typeof parsed.schemaVersion === 'number' &&
-      parsed.schemaVersion > CURRENT_SCHEMA_VERSION
-    ) {
-      return {
-        ok: false,
-        reason: 'future_version',
-        error: `この全件バックアップ（schemaVersion: ${parsed.schemaVersion}）は現在のアプリ（schemaVersion: ${CURRENT_SCHEMA_VERSION}）より新しいため、読み込みを拒否しました。原本ファイルを保持してください。`,
-      };
+    if (parsed.schemaVersion !== undefined) {
+      if (
+        typeof parsed.schemaVersion !== 'number' ||
+        !Number.isInteger(parsed.schemaVersion) ||
+        parsed.schemaVersion < 1
+      ) {
+        return {
+          ok: false,
+          reason: 'invalid_structure',
+          error: `全件バックアップの schemaVersion の値が不正です（検出値: ${String(parsed.schemaVersion)}）。`,
+        };
+      }
+      if (parsed.schemaVersion > CURRENT_SCHEMA_VERSION) {
+        return {
+          ok: false,
+          reason: 'future_version',
+          error: `この全件バックアップ（schemaVersion: ${parsed.schemaVersion}）は現在のアプリ（schemaVersion: ${CURRENT_SCHEMA_VERSION}）より新しいため、読み込みを拒否しました。原本ファイルを保持してください。`,
+        };
+      }
     }
     const res = migrateDocumentCollection(parsed.documents);
     if (!res.ok) return res;

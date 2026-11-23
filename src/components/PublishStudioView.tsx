@@ -643,13 +643,13 @@ export function PublishStudioView({
                   <>
                     <span className="font-semibold text-primary flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5" />
-                      AKN 3.1 (Core v2.0) 拡張有効:
+                      AKN 3.1 (Core v2.0 互換プロファイル):
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
+                      xmlns=&quot;.../ns/akn/3.0&quot; + version=&quot;3.1&quot;
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
                       &lt;act name=&quot;corporate_regulation&quot;&gt;
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
-                      version=&quot;3.1&quot;
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
                       calName=&quot;Japanese Imperial&quot;

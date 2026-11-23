@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - GitHub Actions（`npm ci`）のビルド運用に合わせるため `package-lock.json` を生成し、`bun.lock` を削除した。
 - **[AKN output]** Akoma Ntoso 3.0/3.1 スキーマ（`akomantoso30.xml`）との整合性を高めるため、ルート要素を `<act>` に統一し、`<meta>`・`<analysis>` 内の要素順修正、`eId`（`<definition>`・`<mapping>`・`<heading>`・`<content>`・インライン意味タグ等）および `<references>` 参照先の補完、箇条書きの `<blockList>`/`<item>` 化、附則の `<transitional>` 化、別表（v2.0）の `<body>` 内 `<schedule>` 化を実施した。
 
+- **[Data compatibility]** `validateLegalDocument()` に `validateInlineXmlNode()` を追加し、`inlineNodes` / `inlineSnapshotText` の型・属性・要素名・ネスト深度制限を検証するようにした。
+- **[Data compatibility]** `migrateDocument()` の改版履歴再帰に深度制限（最大深度 2）を追加し、`validateLegalDocument()` と統一して過度に深いネストや不正な全件バックアップ `schemaVersion`（非整数・1未満等）を `invalid_structure` として拒否するようにした。
+- **[AKN output]** 公開出力スタジオおよび `README.md` に、AKN 3.1 (Core v2.0 互換プロファイル) における名前空間（`.../ns/akn/3.0`）・`version="3.1"` 属性・Core v2.0 拡張要素の仕様上の位置付けを明記した。
+- 新規版スナップショット保存時に `snapshot` 内の入れ子 `revisions` を除外し、履歴保存の肥大化を防ぐようにした。
+
 ### Deprecated
 
 ### Removed
@@ -29,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - **[AKN output]** インライン要素を本文保持と `preservedXmlFragments` の双方へ二重記録・二重出力していた問題、および `<body>`/`<container>`/`<conclusions>` 内の未対応 XML 断片が元位置へ復元されず `<proprietary>` に滞留していた問題を修正した（復元不可・親要素削除済みの断片のみ `<proprietary>` へ退避）。
+- **[AKN output]** インライン XML 要素を含む混合コンテンツの取り込み時に改行前後の空白や区切りが消失する問題を修正し、ブロック端の整形用改行・字下げのみを除いて本文中の空白・改行を忠実に保持するようにした。
 
 ### Security
 - **[External communication]** `index.html` からの Google Fonts 実行時読み込みを廃止し、OS 標準のシステム日本語フォントへのフォールバックに切り替えた。

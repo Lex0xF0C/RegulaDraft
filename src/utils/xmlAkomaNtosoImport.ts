@@ -154,6 +154,40 @@ function parseBranchFromEid(eid: string | null, marker: 'art_' | 'item_' | Conta
   return { isBranch: false };
 }
 
+function collectInlineNodesPlainText(nodes: InlineXmlNode[]): string {
+  return nodes
+    .map((n) => (n.kind === 'text' ? n.text : collectInlineNodesPlainText(n.children)))
+    .join('');
+}
+
+function trimBlockContainerBoundaryPadding(nodes: InlineXmlNode[]): InlineXmlNode[] {
+  const result = nodes.map((n) => ({ ...n }));
+  while (result.length > 0) {
+    const first = result[0];
+    if (first.kind !== 'text') break;
+    const trimmedStart = first.text.replace(/^[ \t]*\r?\n[ \t]*/, '');
+    if (trimmedStart.length === 0) {
+      result.shift();
+    } else {
+      result[0] = { kind: 'text', text: trimmedStart };
+      break;
+    }
+  }
+  while (result.length > 0) {
+    const lastIdx = result.length - 1;
+    const last = result[lastIdx];
+    if (last.kind !== 'text') break;
+    const trimmedEnd = last.text.replace(/[ \t]*\r?\n[ \t]*$/, '');
+    if (trimmedEnd.length === 0) {
+      result.pop();
+    } else {
+      result[lastIdx] = { kind: 'text', text: trimmedEnd };
+      break;
+    }
+  }
+  return result;
+}
+
 function convertDomChildrenToInlineNodes(
   parent: Element,
   effectiveAknNs: string
@@ -163,11 +197,10 @@ function convertDomChildrenToInlineNodes(
 
   for (const child of Array.from(parent.childNodes)) {
     if (child.nodeType === 3 || child.nodeType === 4) {
-      // Text or CDATA node
-      const raw = child.nodeValue ?? '';
-      const normalized = raw.replace(/\s*\n\s*/g, '');
-      if (normalized.length > 0) {
-        nodes.push({ kind: 'text', text: normalized });
+      // Preserve mixed-content text / CDATA whitespace verbatim (normalize CRLF -> LF)
+      const raw = (child.nodeValue ?? '').replace(/\r\n?/g, '\n');
+      if (raw.length > 0) {
+        nodes.push({ kind: 'text', text: raw });
       }
       continue;
     }
@@ -209,10 +242,12 @@ function extractInlineTextAndNodes(
   if (!containerEl) {
     return { text: '', hasInlineElements: false };
   }
-  const { nodes, hasElement } = convertDomChildrenToInlineNodes(containerEl, effectiveAknNs);
-  const plainText = (containerEl.textContent ?? '').replace(/\s*\n\s*/g, '').trim();
+  const rawResult = convertDomChildrenToInlineNodes(containerEl, effectiveAknNs);
+  const nodes = trimBlockContainerBoundaryPadding(rawResult.nodes);
+  const rawPlainText = collectInlineNodesPlainText(nodes);
+  const plainText = rawResult.hasElement ? rawPlainText : rawPlainText.trim();
 
-  if (!hasElement || nodes.length === 0) {
+  if (!rawResult.hasElement || nodes.length === 0) {
     return { text: plainText, hasInlineElements: false };
   }
 
