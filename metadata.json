@@ -1,0 +1,6 @@
+{
+  "name": "RegulaDraft",
+  "description": "ブラウザ完結でサイバーセキュリティ規程・運用基準・ガイドライン・社内ルール文書を作成・改定し、相互参照監査・新旧対照表・OASIS Akoma Ntoso 3.1 XML（プロトタイプ）を生成するルール文書整備スタジオ。",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
