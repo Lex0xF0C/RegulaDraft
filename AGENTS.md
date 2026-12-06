@@ -8,7 +8,7 @@ This file is the shared working agreement for **every AI coding agent** (Google 
 
 - **Name**: RegulaDraft (a studio for maintaining security and internal rule documents)
 - **Purpose**: Edit internal regulations, operational standards, and guidelines as structured XML trees in the browser; generate old/new comparison tables, consistency checks, and OASIS Akoma Ntoso XML.
-- **Form**: A static single-page app with no server. Data lives only in the browser (`localStorage`).
+- **Form**: A static single-page app with no server. Data lives only in the browser (IndexedDB, with `localStorage` fallback).
 - **UI language**: Japanese. Code identifiers are in English. Comments may be in Japanese or English (keep one language per file).
 - **License**: MIT.
 
@@ -121,7 +121,7 @@ npm run preview   # Preview the build output locally
 
 ### 5.1 Persistence
 
-- Storage is `localStorage` only. Current keys: `lexstudio_documents_v5` / `lexstudio_active_doc_v5` / `lexstudio_release_checklist_v1_<docId>`.
+- Storage is browser-local only. The document collection lives in **IndexedDB** (db `reguladraft`, store `kv`, key `lexstudio_documents_v5`, JSON string; adapter: `src/utils/docStorage.ts`). Legacy `localStorage` data under the same key is migrated on first load and removed only after a verified read-back; if IndexedDB is unavailable or fails, the app falls back to `localStorage`. Small keys remain in `localStorage`: `lexstudio_active_doc_v5` / `lexstudio_release_checklist_v1_<docId>`.
 - If you make a **non-compatible change to the `LegalDocument` schema**, bump the key version or write a migration so existing users' data is not lost. Record it in the CHANGELOG as a **data compatibility** change (§6).
 - Keep the current behavior of surfacing storage quota errors (`QuotaExceededError`) to the user rather than swallowing them.
 

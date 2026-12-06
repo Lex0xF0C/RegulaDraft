@@ -12,7 +12,7 @@ import {
   Scale,
   ShieldAlert,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CitationLinkDialog } from './components/CitationLinkDialog';
 import { ClbKnowledgeDialog } from './components/ClbKnowledgeDialog';
 import { type AddDocumentMode, DocumentAddDialog } from './components/DocumentAddDialog';
@@ -26,6 +26,12 @@ import { StructuredEditor } from './components/StructuredEditor';
 import { SuitePortalView } from './components/SuitePortalView';
 import { Button, selectClassName } from './components/ui';
 import { applyAutoSnapshot } from './utils/revisions';
+import {
+  createIndexedDbBackend,
+  createLocalStorageBackend,
+  createSaver,
+  loadStoredRaw,
+} from './utils/docStorage';
 import { createSeedDocuments } from './data/seedDocuments';
 import type {
   ContainerLevel,
@@ -49,11 +55,16 @@ interface InitialLoadResult {
   docs: LegalDocument[];
   storageError: string | null;
   migratedCount: number;
+  /** 破損時の退避ダウンロード用に、読み込んだ生の保存データを保持する */
+  rawText: string;
 }
 
-function loadInitialState(): InitialLoadResult {
+const legacyBackend = createLocalStorageBackend();
+const primaryBackend = createIndexedDbBackend();
+
+function buildInitialState(raw: string | null): InitialLoadResult {
+  const rawText = raw ?? '';
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       const seeds = createSeedDocuments();
       const res = migrateDocumentCollection(seeds);
@@ -61,6 +72,7 @@ function loadInitialState(): InitialLoadResult {
         docs: res.ok ? res.docs : seeds,
         storageError: null,
         migratedCount: 0,
+        rawText,
       };
     }
     const parsed: unknown = JSON.parse(raw);
@@ -70,6 +82,7 @@ function loadInitialState(): InitialLoadResult {
         docs: res.docs,
         storageError: null,
         migratedCount: res.migratedCount,
+        rawText,
       };
     }
     const seeds = createSeedDocuments();
@@ -78,6 +91,7 @@ function loadInitialState(): InitialLoadResult {
       docs: seedRes.ok ? seedRes.docs : seeds,
       storageError: res.error,
       migratedCount: 0,
+      rawText,
     };
   } catch {
     const seeds = createSeedDocuments();
@@ -85,8 +99,9 @@ function loadInitialState(): InitialLoadResult {
     return {
       docs: seedRes.ok ? seedRes.docs : seeds,
       storageError:
-        'ブラウザ保存データ（localStorage）の JSON 読み込みに失敗しました。既存データ保護のため自動保存を一時停止しています。',
+        'ブラウザ保存データの JSON 読み込みに失敗しました。既存データ保護のため自動保存を一時停止しています。',
       migratedCount: 0,
+      rawText,
     };
   }
 }
@@ -106,7 +121,29 @@ function makeId(prefix: string): string {
 }
 
 export default function App() {
-  const [initialState] = useState<InitialLoadResult>(loadInitialState);
+  const [initialState, setInitialState] = useState<InitialLoadResult | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadStoredRaw(primaryBackend, legacyBackend, STORAGE_KEY).then(({ raw }) => {
+      if (!cancelled) setInitialState(buildInitialState(raw));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!initialState) {
+    return (
+      <div className="h-dvh flex items-center justify-center bg-background text-sm text-muted" role="status">
+        保存データを読み込み中…
+      </div>
+    );
+  }
+  return <AppInner initialState={initialState} />;
+}
+
+function AppInner({ initialState }: { initialState: InitialLoadResult }) {
   const [documents, setDocuments] = useState<LegalDocument[]>(initialState.docs);
   const [storageError, setStorageError] = useState<string | null>(initialState.storageError);
   const [activeDocId, setActiveDocId] = useState<string>(() => loadActiveDocId(initialState.docs));
@@ -147,16 +184,23 @@ export default function App() {
     return prevErrWarn + clbWarn + auditErrWarn;
   }, [activeDoc, numbers, documents]);
 
+  const saverRef = useRef<ReturnType<typeof createSaver> | null>(null);
+  if (!saverRef.current) {
+    saverRef.current = createSaver(primaryBackend, legacyBackend, STORAGE_KEY, (r) => {
+      if (!r.ok) {
+        setStatusMessage('ブラウザ保存容量の上限により自動保存できませんでした。JSONバックアップを保存してください。');
+      } else if (r.where === 'legacy' && r.error) {
+        setStatusMessage('IndexedDB へ保存できなかったため、従来の保存領域(localStorage)へ退避保存しました。');
+      }
+    });
+  }
+
   useEffect(() => {
     if (storageError) {
-      // Do not overwrite potentially recoverable raw localStorage data while corrupted state is active
+      // 破損データが残っている間は、復旧可能な既存データを上書きしない
       return;
     }
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(documents));
-    } catch {
-      setStatusMessage('ブラウザ保存容量の上限により自動保存できませんでした。');
-    }
+    void saverRef.current?.save(JSON.stringify(documents));
   }, [documents, storageError]);
 
   useEffect(() => {
@@ -309,7 +353,7 @@ export default function App() {
 
   const handleDownloadCorruptedBackup = () => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY) ?? '';
+      const raw = initialState.rawText;
       const blob = new Blob([raw], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

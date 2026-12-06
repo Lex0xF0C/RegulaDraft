@@ -51,7 +51,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
           <div>
             <div className="font-semibold text-foreground">完全ブラウザ完結・機密保持保証</div>
             <p className="text-muted mt-0.5">
-              就業規則や人事規程、情報セキュリティ基準などの機微文書は、すべてブラウザのローカルメモリ（および <code>localStorage</code>）内でのみ処理されます。外部サーバへのデータ送信は一切行われません（利用者が明示的に「e-Gov API 取得」を実行した場合のみ、公開法令を取得します）。
+              就業規則や人事規程、情報セキュリティ基準などの機微文書は、すべてブラウザのローカルメモリ（および <code>IndexedDB</code>）内でのみ処理されます。外部サーバへのデータ送信は一切行われません（利用者が明示的に「e-Gov API 取得」を実行した場合のみ、公開法令を取得します）。
             </p>
           </div>
         </div>

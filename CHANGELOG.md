@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - 外部依存を増やさずに Node.js 22 標準テストランナー（`node --test` / `npm test`）で実行できる Phase 1 受入テストスイート（`schemaVersion` 移行・将来版拒否・各階層の再帰深度制限・混合コンテンツ空白保持・未対応 XML 往復変換・AKN 3.0/3.1 互換プロファイル検証）を追加した。
 
 ### Changed
+- **[Data compatibility]** 規程データの保存先を `localStorage` から IndexedDB(`reguladraft`/`kv`)へ移行した(容量拡大。版履歴の増加に備える)。旧 `localStorage` データは初回起動時に自動移行し、読み戻し一致を確認できた場合のみ旧キーを削除する。IndexedDB が使えない場合・書込み失敗時は `localStorage` へフォールバックする。保存は直列化・最新値優先のキューで行う。JSON形式・スキーマは変更なし。`utils/docStorage.ts` と単体テストを追加した。
 - **[UI]** 条文編集画面を整理した: 規程の「基本情報」フォームを既定で閉じ(必要時に「基本情報を編集」で展開)、各条の操作(枝番・削除扱い・役職用語・引用リンク・枝番/条挿入・役割・移動・削除)を、条にホバー/フォーカスしたとき(または選択中)だけ表示されるアイコンツールバーへ集約した。データ・AKN出力は変更なし。
 - **[Refactor]** `StructuredEditor` から条文ツリー操作(`utils/provisionOps.ts`、単体テスト付き)と規程ヘッダ/基本情報パネル(`DocumentMetaPanel.tsx`)を挙動不変で切り出した(2110行→約1630行。AKN出力はゴールデンテストで不変を確認)。
 - **[UI]** 画面全体の最小文字サイズを12px(`text-xs`)へ統一し、`text-[10px]`/`text-[11px]` を廃止した(可読性改善。再設計計画 段階A)。
