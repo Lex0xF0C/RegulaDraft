@@ -325,7 +325,7 @@ export function RevisionDiffWorkspace({
               >
                 {revisions.map((rev) => (
                   <option key={rev.id} value={rev.id}>
-                    {rev.revisionName}（{new Date(rev.createdAt).toLocaleDateString('ja-JP')}）
+                    {rev.kind === 'auto' ? '' : '★ '}{rev.revisionName}（{new Date(rev.createdAt).toLocaleDateString('ja-JP')}）
                   </option>
                 ))}
               </select>

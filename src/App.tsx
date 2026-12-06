@@ -24,6 +24,7 @@ import { RightInspector } from './components/RightInspector';
 import { StructuredEditor } from './components/StructuredEditor';
 import { SuitePortalView } from './components/SuitePortalView';
 import { Button, selectClassName } from './components/ui';
+import { applyAutoSnapshot } from './utils/revisions';
 import { createSeedDocuments } from './data/seedDocuments';
 import type {
   ContainerLevel,
@@ -173,7 +174,7 @@ export default function App() {
 
   const updateActiveDoc = (updater: (prev: LegalDocument) => LegalDocument) => {
     setDocuments((prevDocs) =>
-      prevDocs.map((d) => (d.id === activeDoc.id ? updater(d) : d))
+      prevDocs.map((d) => (d.id === activeDoc.id ? applyAutoSnapshot(d, updater(d)) : d))
     );
   };
 
