@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CitationLinkDialog } from './components/CitationLinkDialog';
 import { ClbKnowledgeDialog } from './components/ClbKnowledgeDialog';
 import { type AddDocumentMode, DocumentAddDialog } from './components/DocumentAddDialog';
+import { RevisionDiffDialog } from './components/RevisionDiffDialog';
 import { HelpSyntaxDialog } from './components/HelpSyntaxDialog';
 import { OutlineTree } from './components/OutlineTree';
 import { PublishStudioView } from './components/PublishStudioView';
@@ -115,6 +116,7 @@ export default function App() {
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addDialogMode, setAddDialogMode] = useState<AddDocumentMode>('text_import');
   const [helpOpen, setHelpOpen] = useState(false);
+  const [diffDialogOpen, setDiffDialogOpen] = useState(false);
   const [citationDialogOpen, setCitationDialogOpen] = useState(false);
   const [citationActiveArticleId, setCitationActiveArticleId] = useState<string | undefined>(undefined);
   const [clbKnowledgeOpen, setClbKnowledgeOpen] = useState(false);
@@ -541,6 +543,22 @@ export default function App() {
               {statusMessage}
             </span>
           )}
+          {(activeScreen === 'edit' || activeScreen === 'review') && (
+            <Button
+              size="sm"
+              tone="quiet"
+              onClick={() => setDiffDialogOpen(true)}
+              title="版の履歴と、任意の版との新旧対照（差分）を開く"
+            >
+              <GitCompare className="w-3.5 h-3.5 text-primary" />
+              版・比較
+              {(activeDoc.revisions?.length ?? 0) > 0 && (
+                <span className="ml-1 text-xs px-1.5 py-0.2 rounded bg-primary/10 text-primary font-mono tabular-nums">
+                  {activeDoc.revisions?.length}
+                </span>
+              )}
+            </Button>
+          )}
           <Button
             size="sm"
             tone="quiet"
@@ -830,7 +848,7 @@ export default function App() {
                 }}
                 onStartRevision={handleStartRevision}
                 onFinalizeRevision={handleFinalizeRevision}
-                onOpenRevisionDiff={() => setActiveScreen('publish')}
+                onOpenRevisionDiff={() => setDiffDialogOpen(true)}
               />
             </div>
 
@@ -952,6 +970,14 @@ export default function App() {
         activeArticleId={citationActiveArticleId}
         onSaveCitation={handleSaveCitation}
         onDeleteCitation={handleDeleteCitation}
+      />
+
+      <RevisionDiffDialog
+        open={diffDialogOpen}
+        onClose={() => setDiffDialogOpen(false)}
+        currentDoc={activeDoc}
+        onRestoreRevision={handleRestoreRevision}
+        onCreateSnapshot={handleCreateSnapshot}
       />
 
       <HelpSyntaxDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
