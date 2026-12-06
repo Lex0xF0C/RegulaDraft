@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - 外部依存を増やさずに Node.js 22 標準テストランナー（`node --test` / `npm test`）で実行できる Phase 1 受入テストスイート（`schemaVersion` 移行・将来版拒否・各階層の再帰深度制限・混合コンテンツ空白保持・未対応 XML 往復変換・AKN 3.0/3.1 互換プロファイル検証）を追加した。
 
 ### Changed
+- **[UI]** 条文編集画面を整理した: 規程の「基本情報」フォームを既定で閉じ(必要時に「基本情報を編集」で展開)、各条の操作(枝番・削除扱い・役職用語・引用リンク・枝番/条挿入・役割・移動・削除)を、条にホバー/フォーカスしたとき(または選択中)だけ表示されるアイコンツールバーへ集約した。データ・AKN出力は変更なし。
 - **[Refactor]** `StructuredEditor` から条文ツリー操作(`utils/provisionOps.ts`、単体テスト付き)と規程ヘッダ/基本情報パネル(`DocumentMetaPanel.tsx`)を挙動不変で切り出した(2110行→約1630行。AKN出力はゴールデンテストで不変を確認)。
 - **[UI]** 画面全体の最小文字サイズを12px(`text-xs`)へ統一し、`text-[10px]`/`text-[11px]` を廃止した(可読性改善。再設計計画 段階A)。
 - **[Data compatibility]** `LegalDocument` に `schemaVersion`（現在値 `2`）および Phase 2 以降のガバナンスデータ基盤型・`preservedXmlFragments` を追加し、起動時の非破壊自動マイグレーションと `localStorage` 破損時の退避保護・復旧バナーを実装した（既存 v1 データは起動時・JSON読込時に自動で v2 互換へ補完される）。

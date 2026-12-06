@@ -31,7 +31,7 @@ export function DocumentMetaPanel({
   onOpenRevisionDiff,
   registerRef = () => {},
 }: DocumentMetaPanelProps) {
-  const [metaOpen, setMetaOpen] = useState(true);
+  const [metaOpen, setMetaOpen] = useState(false);
   const [customSysOpen, setCustomSysOpen] = useState(false);
   const [customSysDraft, setCustomSysDraft] = useState('');
   const [customCatOpen, setCustomCatOpen] = useState(false);

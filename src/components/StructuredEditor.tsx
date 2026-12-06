@@ -331,7 +331,7 @@ export function StructuredEditor({
         ref={(el) => {
           nodeRefs.current[article.id] = el;
         }}
-        className={`p-4 space-y-3 transition-colors ${
+        className={`relative group/card p-4 space-y-3 transition-colors ${
           highlightedArticleId === article.id
             ? 'border-primary ring-2 ring-primary/25'
             : isSelected
@@ -388,7 +388,13 @@ export function StructuredEditor({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            className={`absolute right-3 -top-5 z-10 flex-wrap items-center justify-end gap-1 max-w-[calc(100%-1.5rem)] rounded-control border border-border bg-surface/95 p-1 shadow-sm group-hover/card:flex group-focus-within/card:flex ${
+              isSelected ? 'flex' : 'hidden'
+            }`}
+            role="toolbar"
+            aria-label={`${info?.displayLabel ?? '条'}の操作`}
+          >
             <label className="inline-flex items-center gap-1 text-xs text-muted cursor-pointer px-1.5">
               <input
                 type="checkbox"
@@ -440,6 +446,7 @@ export function StructuredEditor({
                 <Button
                   size="sm"
                   tone="quiet"
+                  aria-label="役職・用語定義"
                   title="この条文で定義する役職・用語（TLCRole/TLCTerm）を登録"
                   onClick={() => {
                     setQuickDefineArticleId(article.id);
@@ -449,45 +456,44 @@ export function StructuredEditor({
                   }}
                 >
                   <BookmarkPlus className="w-3.5 h-3.5" />
-                  役職・用語定義
                 </Button>
                 <Button
                   size="sm"
                   tone="quiet"
+                  aria-label="引用リンク"
                   title="他条項や外部法令・規程への引用リンクを手動設定"
                   onClick={() => onOpenCitationLink?.(article.id)}
                 >
                   <Link2 className="w-3.5 h-3.5" />
-                  引用リンク
                 </Button>
                 <Button
                   size="sm"
                   tone="quiet"
+                  aria-label="枝番挿入"
                   title="直後に枝番（第N条の2等）を挿入"
                   onClick={() => insertArticleAfter(article.id, true)}
                 >
                   <GitBranch className="w-3.5 h-3.5" />
-                  枝番挿入
                 </Button>
                 <Button
                   size="sm"
                   tone="quiet"
+                  aria-label="条挿入"
                   title="直後に通常の条を挿入"
                   onClick={() => insertArticleAfter(article.id, false)}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  条挿入
                 </Button>
                 <Button
                   size="sm"
                   tone="ghost"
+                  aria-label="役割"
                   title="条文の機能役割（定義条項・委任条項・罰則制裁条項）を設定"
                   onClick={() =>
                     setRolePanelArticleId((prev) => (prev === article.id ? null : article.id))
                   }
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  役割
                 </Button>
                 <Button
                   size="sm"
