@@ -4,24 +4,16 @@ import {
   ArrowUp,
   BookmarkPlus,
   BookOpen,
-  Building2,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   CornerDownRight,
-  FileEdit,
   GitBranch,
-  GitCompare,
-  Info,
   Link2,
   MapPin,
   Plus,
-  Scale,
   ShieldCheck,
   SlidersHorizontal,
   Tag,
   Trash2,
-  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -34,8 +26,6 @@ import type {
   ContainerLevel,
   ContainerNode,
   DefinedEntity,
-  DocumentLifecycleStatus,
-  DocumentMeta,
   EntityKind,
   ItemNode,
   LegalDocument,
@@ -55,17 +45,22 @@ import {
   runMistakePreventionAudit,
 } from '../utils/mistakePrevention';
 import {
-  DOCUMENT_CATEGORY_PRESETS,
-  REGULATION_SYSTEM_PRESETS,
-  analyzeRegulationSuite,
-  inferDocumentCategory,
-  inferRegulationSystem,
-} from '../utils/suiteGraph';
-import {
   extractResolvedTermDefinitions,
   type ResolvedTermDefinition,
 } from '../utils/termDefinitions';
 import { normalizeSemanticRole } from '../utils/xmlAudit';
+import {
+  appendInsideContainerInDoc,
+  deleteProvisionInDoc,
+  detectSentenceCues,
+  insertArticleAfterInDoc,
+  makeId,
+  moveProvisionInDoc,
+  mutateItemsTree,
+  updateArticleInDoc,
+  updateContainerInDoc,
+} from '../utils/provisionOps';
+import { DocumentMetaPanel } from './DocumentMetaPanel';
 import { TermHighlightedInput } from './TermHighlightedInput';
 import { Button, Field, Surface, inputClassName, selectClassName } from './ui';
 
@@ -82,21 +77,6 @@ interface StructuredEditorProps {
   onOpenRevisionDiff?: () => void;
 }
 
-function makeId(prefix: string): string {
-  return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function detectSentenceCues(text: string): string[] {
-  const cues: string[] = [];
-  if (/しなければならない|ものとする|義務/.test(text)) cues.push('義務');
-  if (/してはならない|禁止/.test(text)) cues.push('禁止');
-  if (/することができる/.test(text)) cues.push('許容');
-  const refs = text.match(/第[一二三四五六七八九十百千0-9]+条(?:の[一二三四五六七八九十0-9]+)?/g);
-  if (refs && refs.length > 0) {
-    cues.push(`参照: ${Array.from(new Set(refs)).join(', ')}`);
-  }
-  return cues;
-}
 
 export function StructuredEditor({
   doc,
@@ -110,7 +90,6 @@ export function StructuredEditor({
   onFinalizeRevision,
   onOpenRevisionDiff,
 }: StructuredEditorProps) {
-  const [metaOpen, setMetaOpen] = useState(true);
   const [activePopupTermId, setActivePopupTermId] = useState<string | null>(null);
   const [highlightedArticleId, setHighlightedArticleId] = useState<string | null>(null);
   const [quickDefineArticleId, setQuickDefineArticleId] = useState<string | null>(null);
@@ -118,10 +97,6 @@ export function StructuredEditor({
   const [quickKind, setQuickKind] = useState<EntityKind>('role');
   const [quickDesc, setQuickDesc] = useState('');
   const [rolePanelArticleId, setRolePanelArticleId] = useState<string | null>(null);
-  const [customSysOpen, setCustomSysOpen] = useState(false);
-  const [customSysDraft, setCustomSysDraft] = useState('');
-  const [customCatOpen, setCustomCatOpen] = useState(false);
-  const [customCatDraft, setCustomCatDraft] = useState('');
 
   const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
   const clbItems = useMemo(() => runClbAudit(doc, numbers), [doc, numbers]);
@@ -129,25 +104,6 @@ export function StructuredEditor({
     () => runMistakePreventionAudit(doc, numbers, allDocs),
     [doc, numbers, allDocs]
   );
-  const suiteNodeInfo = useMemo(() => {
-    const suiteList = allDocs.some((d) => d.id === doc.id) ? allDocs : [doc, ...allDocs];
-    return analyzeRegulationSuite(suiteList).nodeMap.get(doc.id);
-  }, [allDocs, doc]);
-  const currentSystem = suiteNodeInfo?.systemName || inferRegulationSystem(doc);
-  const currentCategory = suiteNodeInfo?.documentCategory || inferDocumentCategory(doc);
-  const systemSelectOptions = useMemo(() => {
-    const set = new Set<string>(REGULATION_SYSTEM_PRESETS);
-    for (const d of allDocs) {
-      set.add(inferRegulationSystem(d));
-    }
-    set.add(currentSystem);
-    return Array.from(set);
-  }, [allDocs, currentSystem]);
-  const categorySelectOptions = useMemo(() => {
-    const set = new Set<string>(DOCUMENT_CATEGORY_PRESETS);
-    set.add(currentCategory);
-    return Array.from(set);
-  }, [currentCategory]);
 
   const resolvedDefinitions = useMemo(
     () => extractResolvedTermDefinitions(doc, numbers),
@@ -179,139 +135,21 @@ export function StructuredEditor({
     }
   }, [selectedId]);
 
-  const updateMeta = <K extends keyof DocumentMeta>(key: K, value: DocumentMeta[K]) => {
-    onChangeDoc((prev) => ({
-      ...prev,
-      meta: { ...prev.meta, [key]: value },
-      updatedAt: new Date().toISOString(),
-    }));
-  };
 
-  // Tree mutation helpers
-  const mapProvisionList = (
-    list: ProvisionNode[],
-    fn: (nodes: ProvisionNode[]) => ProvisionNode[]
-  ): ProvisionNode[] => {
-    const next = fn(list);
-    return next.map((node) => {
-      if (node.kind === 'container') {
-        return { ...node, children: mapProvisionList(node.children, fn) };
-      }
-      return node;
-    });
-  };
-
-  const updateArticleById = (articleId: string, updater: (a: ArticleNode) => ArticleNode) => {
-    onChangeDoc((prev) => ({
-      ...prev,
-      provisions: mapProvisionList(prev.provisions, (list) =>
-        list.map((n) => (n.kind === 'article' && n.id === articleId ? updater(n) : n))
-      ),
-      supplProvisions: prev.supplProvisions.map((s) => ({
-        ...s,
-        articles: s.articles.map((a) => (a.id === articleId ? updater(a) : a)),
-      })),
-      updatedAt: new Date().toISOString(),
-    }));
-  };
-
+  const updateArticleById = (articleId: string, updater: (a: ArticleNode) => ArticleNode) =>
+    onChangeDoc((prev) => updateArticleInDoc(prev, articleId, updater));
   const updateContainerById = (
     containerId: string,
     updater: (c: ContainerNode) => ContainerNode
-  ) => {
-    onChangeDoc((prev) => ({
-      ...prev,
-      provisions: mapProvisionList(prev.provisions, (list) =>
-        list.map((n) => (n.kind === 'container' && n.id === containerId ? updater(n) : n))
-      ),
-      updatedAt: new Date().toISOString(),
-    }));
-  };
-
-  const insertArticleAfter = (targetId: string, asBranch: boolean) => {
-    const newArticle: ArticleNode = {
-      kind: 'article',
-      id: makeId('art'),
-      caption: asBranch ? '特則' : '新規条項',
-      isBranch: asBranch,
-      manualBranch: asBranch ? String(doc.style.branchStartFrom) : undefined,
-      paragraphs: [{ id: makeId('para'), content: '', items: [] }],
-    };
-
-    onChangeDoc((prev) => ({
-      ...prev,
-      provisions: mapProvisionList(prev.provisions, (list) => {
-        const idx = list.findIndex((n) => n.id === targetId);
-        if (idx === -1) return list;
-        const copy = [...list];
-        copy.splice(idx + 1, 0, newArticle);
-        return copy;
-      }),
-      updatedAt: new Date().toISOString(),
-    }));
-  };
-
-  const moveProvisionNode = (nodeId: string, direction: -1 | 1) => {
-    onChangeDoc((prev) => ({
-      ...prev,
-      provisions: mapProvisionList(prev.provisions, (list) => {
-        const idx = list.findIndex((n) => n.id === nodeId);
-        if (idx === -1) return list;
-        const targetIdx = idx + direction;
-        if (targetIdx < 0 || targetIdx >= list.length) return list;
-        const copy = [...list];
-        const [item] = copy.splice(idx, 1);
-        copy.splice(targetIdx, 0, item);
-        return copy;
-      }),
-      updatedAt: new Date().toISOString(),
-    }));
-  };
-
-  const deleteProvisionNode = (nodeId: string) => {
-    onChangeDoc((prev) => ({
-      ...prev,
-      provisions: mapProvisionList(prev.provisions, (list) =>
-        list.filter((n) => n.id !== nodeId)
-      ),
-      updatedAt: new Date().toISOString(),
-    }));
-  };
-
-  const appendInsideContainer = (containerId: string, kind: 'article' | ContainerLevel) => {
-    const child: ProvisionNode =
-      kind === 'article'
-        ? {
-            kind: 'article',
-            id: makeId('art'),
-            caption: '',
-            paragraphs: [{ id: makeId('para'), content: '', items: [] }],
-          }
-        : {
-            kind: 'container',
-            id: makeId(kind),
-            level: kind,
-            title: '新規区分',
-            children: [],
-          };
-
-    updateContainerById(containerId, (c) => ({
-      ...c,
-      children: [...c.children, child],
-    }));
-  };
-
-  // Item recursive helpers
-  const mutateItemsTree = (
-    items: ItemNode[],
-    fn: (list: ItemNode[]) => ItemNode[]
-  ): ItemNode[] => {
-    const next = fn(items);
-    return next.map((item) => ({
-      ...item,
-      children: mutateItemsTree(item.children, fn),
-    }));
-  };
+  ) => onChangeDoc((prev) => updateContainerInDoc(prev, containerId, updater));
+  const insertArticleAfter = (targetId: string, asBranch: boolean) =>
+    onChangeDoc((prev) => insertArticleAfterInDoc(prev, targetId, asBranch));
+  const moveProvisionNode = (nodeId: string, direction: -1 | 1) =>
+    onChangeDoc((prev) => moveProvisionInDoc(prev, nodeId, direction));
+  const deleteProvisionNode = (nodeId: string) =>
+    onChangeDoc((prev) => deleteProvisionInDoc(prev, nodeId));
+  const appendInsideContainer = (containerId: string, kind: 'article' | ContainerLevel) =>
+    onChangeDoc((prev) => appendInsideContainerInDoc(prev, containerId, kind));
 
   const renderItemList = (
     items: ItemNode[],
@@ -1292,354 +1130,17 @@ export function StructuredEditor({
 
   return (
     <main className="flex-1 min-w-0 overflow-y-auto bg-background p-4 sm:p-5 space-y-5">
-      {/* Document Metadata Header */}
-      <Surface
-        ref={(el) => {
+      <DocumentMetaPanel
+        doc={doc}
+        allDocs={allDocs}
+        onChangeDoc={onChangeDoc}
+        onStartRevision={onStartRevision}
+        onFinalizeRevision={onFinalizeRevision}
+        onOpenRevisionDiff={onOpenRevisionDiff}
+        registerRef={(el) => {
           nodeRefs.current['doc-meta'] = el;
         }}
-        className="p-4 space-y-3"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-semibold text-foreground truncate">
-                {doc.meta.title || '無題の法令・規程'}
-              </h1>
-              <span
-                className={`text-xs font-medium ${
-                  doc.status === 'under_revision'
-                    ? 'text-accent'
-                    : doc.status === 'repealed'
-                    ? 'text-muted line-through'
-                    : 'text-valid'
-                }`}
-              >
-                {doc.status === 'under_revision'
-                  ? '一部改正案 審議中'
-                  : doc.status === 'repealed'
-                  ? '廃止（旧規程）'
-                  : '現行規程'}
-              </span>
-            </div>
-            <p className="text-xs text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-              <span className="font-medium text-primary">{currentSystem}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-medium text-foreground">{currentCategory}</span>
-              <span aria-hidden="true">·</span>
-              <span>{suiteNodeInfo?.hierarchyDepthLabel || '単体'}</span>
-              <span aria-hidden="true">·</span>
-              <span>{doc.meta.lawNum || '番号未設定'}</span>
-              <span aria-hidden="true">·</span>
-              <span>{doc.meta.department || '所管未設定'}</span>
-              <span aria-hidden="true">·</span>
-              <span>施行日 {doc.meta.effectiveDate}</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {(doc.status || 'active') === 'active' && onStartRevision && (
-              <Button
-                size="sm"
-                tone="quiet"
-                onClick={onStartRevision}
-                title="現在の現行版を履歴スナップショットとして自動保存し、「一部改正案」の編集に入ります"
-              >
-                <FileEdit className="w-3.5 h-3.5 text-primary" />
-                <span>改正を開始</span>
-              </Button>
-            )}
-            <Button
-              size="sm"
-              tone="quiet"
-              onClick={() => setMetaOpen((v) => !v)}
-            >
-              {metaOpen ? (
-                <>
-                  <ChevronUp className="w-3.5 h-3.5" />
-                  基本情報を閉じる
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="w-3.5 h-3.5" />
-                  基本情報を編集
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-
-        {doc.status === 'under_revision' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-control border border-accent/30 bg-accent/5 text-xs">
-            <div className="text-foreground">
-              <span className="font-semibold text-accent">改正作業中</span>
-              <span className="text-muted ml-2">
-                改正前の現行版はスナップショットに保持されています。条文編集後、新旧対照表で差分を確認できます。
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {onOpenRevisionDiff && (
-                <Button size="sm" tone="quiet" onClick={onOpenRevisionDiff}>
-                  <GitCompare className="w-3.5 h-3.5" />
-                  新旧対照表を確認
-                </Button>
-              )}
-              {onFinalizeRevision && (
-                <Button size="sm" tone="primary" onClick={onFinalizeRevision}>
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  改正を確定（現行化）
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {metaOpen && (
-          <div className="pt-3 border-t border-border/60 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <Field label="ライフサイクル改廃状態">
-                <select
-                  value={doc.status || 'active'}
-                  onChange={(e) =>
-                    onChangeDoc((prev) => ({
-                      ...prev,
-                      status: e.target.value as DocumentLifecycleStatus,
-                      updatedAt: new Date().toISOString(),
-                    }))
-                  }
-                  className={selectClassName}
-                >
-                  <option value="active">現行規程 (Active)</option>
-                  <option value="under_revision">一部改正案 審議中 (Under Revision)</option>
-                  <option value="repealed">廃止 (Repealed)</option>
-                </select>
-              </Field>
-              <Field label="規程系統（システム系）">
-                <div className="space-y-1.5">
-                  <select
-                    value={customSysOpen ? '__custom__' : currentSystem}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '__custom__') {
-                        setCustomSysDraft('');
-                        setCustomSysOpen(true);
-                      } else {
-                        setCustomSysOpen(false);
-                        onChangeDoc((prev) => ({
-                          ...prev,
-                          regulationSystem: val,
-                          updatedAt: new Date().toISOString(),
-                        }));
-                      }
-                    }}
-                    className={selectClassName}
-                  >
-                    {systemSelectOptions.map((sys) => (
-                      <option key={sys} value={sys}>
-                        {sys}
-                      </option>
-                    ))}
-                    <option value="__custom__">新しい系統を追加...</option>
-                  </select>
-                  {customSysOpen && (
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="text"
-                        value={customSysDraft}
-                        onChange={(e) => setCustomSysDraft(e.target.value)}
-                        placeholder="例: 財務・経理"
-                        className={inputClassName}
-                      />
-                      <Button
-                        size="sm"
-                        tone="primary"
-                        onClick={() => {
-                          if (!customSysDraft.trim()) return;
-                          onChangeDoc((prev) => ({
-                            ...prev,
-                            regulationSystem: customSysDraft.trim(),
-                            updatedAt: new Date().toISOString(),
-                          }));
-                          setCustomSysOpen(false);
-                        }}
-                      >
-                        反映
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </Field>
-              <Field label="文書種別（カテゴリ）">
-                <div className="space-y-1.5">
-                  <select
-                    value={customCatOpen ? '__custom__' : currentCategory}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '__custom__') {
-                        setCustomCatDraft('');
-                        setCustomCatOpen(true);
-                      } else {
-                        setCustomCatOpen(false);
-                        onChangeDoc((prev) => ({
-                          ...prev,
-                          documentCategory: val,
-                          updatedAt: new Date().toISOString(),
-                        }));
-                      }
-                    }}
-                    className={selectClassName}
-                  >
-                    {categorySelectOptions.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                    <option value="__custom__">その他（自由入力）...</option>
-                  </select>
-                  {customCatOpen && (
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="text"
-                        value={customCatDraft}
-                        onChange={(e) => setCustomCatDraft(e.target.value)}
-                        placeholder="例: 取扱基準 / 運用チェック"
-                        className={inputClassName}
-                      />
-                      <Button
-                        size="sm"
-                        tone="primary"
-                        onClick={() => {
-                          if (!customCatDraft.trim()) return;
-                          onChangeDoc((prev) => ({
-                            ...prev,
-                            documentCategory: customCatDraft.trim(),
-                            updatedAt: new Date().toISOString(),
-                          }));
-                          setCustomCatOpen(false);
-                        }}
-                      >
-                        反映
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </Field>
-              <Field
-                label="委任元規程（階層位置を自動算出）"
-                hint={suiteNodeInfo?.hierarchyDepthLabel}
-              >
-                <select
-                  value={doc.delegatedFromDocId || ''}
-                  onChange={(e) =>
-                    onChangeDoc((prev) => ({
-                      ...prev,
-                      delegatedFromDocId: e.target.value || undefined,
-                      updatedAt: new Date().toISOString(),
-                    }))
-                  }
-                  className={selectClassName}
-                >
-                  <option value="">なし（起点・独立規程）</option>
-                  {allDocs
-                    .filter((d) => d.id !== doc.id)
-                    .map((d) => (
-                      <option key={d.id} value={d.id}>
-                        [{inferRegulationSystem(d)} / {inferDocumentCategory(d)}] {d.meta.title}
-                      </option>
-                    ))}
-                </select>
-              </Field>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <Field label="法令名・規程名" className="sm:col-span-2">
-                <input
-                  type="text"
-                  value={doc.meta.title}
-                  onChange={(e) => updateMeta('title', e.target.value)}
-                  className={inputClassName}
-                />
-              </Field>
-              <Field label="種別">
-                <select
-                  value={doc.meta.kind}
-                  onChange={(e) => {
-                    const kind = e.target.value as DocumentMeta['kind'];
-                    updateMeta('kind', kind);
-                    if (kind === 'regulation') {
-                      updateMeta('lawType', 'CorporateRegulation');
-                    } else if (kind === 'guideline') {
-                      updateMeta('lawType', 'Guideline');
-                    } else if (kind === 'circular') {
-                      updateMeta('lawType', 'Circular');
-                    } else if (kind === 'law') {
-                      updateMeta('lawType', 'Act');
-                    } else {
-                      updateMeta('lawType', 'Rule');
-                    }
-                  }}
-                  className={selectClassName}
-                >
-                  <option value="regulation">社内規程・就業規則</option>
-                  <option value="guideline">運用ガイドライン</option>
-                  <option value="circular">社内通達・要綱</option>
-                  <option value="ordinance">自治体条例</option>
-                  <option value="law">法律・政省令</option>
-                </select>
-              </Field>
-              <Field label="法令番号・規程番号">
-                <input
-                  type="text"
-                  value={doc.meta.lawNum}
-                  onChange={(e) => updateMeta('lawNum', e.target.value)}
-                  placeholder="例: 規程第12号 / 令和7年条例第18号"
-                  className={inputClassName}
-                />
-              </Field>
-              <Field label="制定機関・所管部署">
-                <input
-                  type="text"
-                  value={doc.meta.department}
-                  onChange={(e) => updateMeta('department', e.target.value)}
-                  className={inputClassName}
-                />
-              </Field>
-              <Field label="施行年月日">
-                <input
-                  type="date"
-                  value={doc.meta.effectiveDate}
-                  onChange={(e) => updateMeta('effectiveDate', e.target.value)}
-                  className={inputClassName}
-                />
-              </Field>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="公布文・制定文（任意）">
-                <input
-                  type="text"
-                  value={doc.meta.enactingFormula}
-                  onChange={(e) => updateMeta('enactingFormula', e.target.value)}
-                  placeholder="例: 〇〇条例をここに公布する。"
-                  className={inputClassName}
-                />
-              </Field>
-              <Field label="前文（任意）">
-                <input
-                  type="text"
-                  value={doc.preamble}
-                  onChange={(e) =>
-                    onChangeDoc((prev) => ({
-                      ...prev,
-                      preamble: e.target.value,
-                      updatedAt: new Date().toISOString(),
-                    }))
-                  }
-                  placeholder="前文を置く場合に入力"
-                  className={inputClassName}
-                />
-              </Field>
-            </div>
-          </div>
-        )}
-      </Surface>
+      />
 
       {/* Main Provisions */}
       <section aria-label="本則エディタ" className="space-y-4">
