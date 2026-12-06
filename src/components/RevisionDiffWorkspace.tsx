@@ -280,7 +280,7 @@ export function RevisionDiffWorkspace({
             <Sparkles className="w-3.5 h-3.5 text-primary" />
             現行状態を改版スナップショット（版）として履歴保存
           </span>
-          <span className="text-[11px] text-muted">改正前後の比較基準（Before）を記録できます</span>
+          <span className="text-xs text-muted">改正前後の比較基準（Before）を記録できます</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <input
@@ -345,7 +345,7 @@ export function RevisionDiffWorkspace({
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 繰下げシフト設定
                 {shiftRules.length > 0 && (
-                  <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded bg-surface text-primary font-mono tabular-nums">
+                  <span className="ml-1 text-xs px-1.5 py-0.2 rounded bg-surface text-primary font-mono tabular-nums">
                     {shiftRules.length}
                   </span>
                 )}
@@ -360,7 +360,7 @@ export function RevisionDiffWorkspace({
                 <ArrowRightLeft className="w-3.5 h-3.5" />
                 手動結びつき整理
                 {manualPairs.length > 0 && (
-                  <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded bg-surface text-primary font-mono tabular-nums">
+                  <span className="ml-1 text-xs px-1.5 py-0.2 rounded bg-surface text-primary font-mono tabular-nums">
                     {manualPairs.length}
                   </span>
                 )}
@@ -383,7 +383,7 @@ export function RevisionDiffWorkspace({
 
               {selectedRevision &&
                 (confirmRestoreId === selectedRevision.id ? (
-                  <div className="inline-flex items-center gap-1 rounded-control border border-accent/40 bg-accent/5 px-2 py-1 text-[11px]">
+                  <div className="inline-flex items-center gap-1 rounded-control border border-accent/40 bg-accent/5 px-2 py-1 text-xs">
                     <span className="text-accent font-medium">現行を上書き復元?</span>
                     <button
                       type="button"
@@ -452,7 +452,7 @@ export function RevisionDiffWorkspace({
                   <SlidersHorizontal className="w-4 h-4 text-primary" />
                   <span>繰下げ・繰上げシフト補正（条文追加による連鎖的ズレの解消）</span>
                 </div>
-                <span className="text-[11px] text-muted">
+                <span className="text-xs text-muted">
                   指定した条番号以降の全条文をオフセットして対照します
                 </span>
               </div>
@@ -496,7 +496,7 @@ export function RevisionDiffWorkspace({
 
               {shiftRules.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="text-[11px] text-muted py-1 mr-1">適用中:</span>
+                  <span className="text-xs text-muted py-1 mr-1">適用中:</span>
                   {shiftRules.map((rule) => (
                     <span
                       key={rule.id}
@@ -519,7 +519,7 @@ export function RevisionDiffWorkspace({
                   <button
                     type="button"
                     onClick={() => setShiftRules([])}
-                    className="text-[11px] text-muted hover:text-accent underline cursor-pointer ml-2"
+                    className="text-xs text-muted hover:text-accent underline cursor-pointer ml-2"
                   >
                     すべてクリア
                   </button>
@@ -588,7 +588,7 @@ export function RevisionDiffWorkspace({
                           })}
                         </select>
                         {manualMatch && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-primary/10 text-primary font-medium">
+                          <span className="text-xs px-1.5 py-0.2 rounded bg-primary/10 text-primary font-medium">
                             手動指定
                           </span>
                         )}
@@ -725,7 +725,7 @@ export function RevisionDiffWorkspace({
                   >
                     <div className="px-3 py-2 bg-background/70 border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${badgeClass}`}>
+                        <span className={`px-2 py-0.5 rounded text-xs font-bold ${badgeClass}`}>
                           {badgeLabel}
                         </span>
                         <span className="font-semibold text-foreground text-xs">
@@ -737,7 +737,7 @@ export function RevisionDiffWorkspace({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 text-[11px]">
+                      <div className="flex items-center gap-2 text-xs">
                         {d.renumberShift !== undefined && d.renumberShift !== 0 && (
                           <span className="px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-700 dark:text-purple-300 font-mono font-medium">
                             {d.renumberShift > 0
@@ -753,9 +753,9 @@ export function RevisionDiffWorkspace({
 
                     <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border">
                       <div className={`p-3 space-y-1.5 ${isAdded ? 'bg-background/40 text-muted/60' : ''}`}>
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-muted border-b border-border/40 pb-1">
+                        <div className="flex items-center justify-between text-xs font-semibold text-muted border-b border-border/40 pb-1">
                           <span>改定前: {d.beforeLabel || '（規定なし）'}</span>
-                          <span className="text-[10px] font-normal">{selectedRevision?.revisionName}</span>
+                          <span className="text-xs font-normal">{selectedRevision?.revisionName}</span>
                         </div>
                         {isAdded ? (
                           <div className="py-4 text-center text-muted">
@@ -769,9 +769,9 @@ export function RevisionDiffWorkspace({
                       </div>
 
                       <div className={`p-3 space-y-1.5 ${isDeleted ? 'bg-accent/5 text-muted/60' : ''}`}>
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-foreground border-b border-border/40 pb-1">
+                        <div className="flex items-center justify-between text-xs font-semibold text-foreground border-b border-border/40 pb-1">
                           <span>改定後: {d.afterLabel || '（削除）'}</span>
-                          <span className="text-[10px] text-primary font-normal">現行編集中</span>
+                          <span className="text-xs text-primary font-normal">現行編集中</span>
                         </div>
                         {isDeleted ? (
                           <div className="py-4 text-center text-accent">

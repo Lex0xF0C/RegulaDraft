@@ -100,7 +100,7 @@ export function HumanReleaseChecklist({
             公開・承認前 人手精査チェックリスト
           </span>
         </div>
-        <div className="flex items-center gap-2 text-[11px] tabular-nums">
+        <div className="flex items-center gap-2 text-xs tabular-nums">
           <span
             className={
               checkedCount === RELEASE_CHECKLIST_ITEMS.length
@@ -122,7 +122,7 @@ export function HumanReleaseChecklist({
         </div>
       </div>
 
-      <p className="text-[11px] text-muted leading-relaxed">
+      <p className="text-xs text-muted leading-relaxed">
         機械的な構文・参照整合チェックの限界を超える領域（実務要件・数値境界・外部法解釈・通読）を人の目で最終確認します。
       </p>
 
@@ -152,7 +152,7 @@ export function HumanReleaseChecklist({
                 >
                   {item.label}
                 </div>
-                <div className="text-[11px] text-muted leading-snug">{item.reason}</div>
+                <div className="text-xs text-muted leading-snug">{item.reason}</div>
               </div>
             </label>
           );
@@ -257,7 +257,7 @@ export function MistakePreventionPanel({
               条文ミス防止支援（静的解析・改版ガード）
             </h4>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted tabular-nums">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted tabular-nums">
             <span className={errorCount > 0 ? 'text-accent font-semibold' : ''}>
               重大エラー {errorCount}件
             </span>
@@ -278,7 +278,7 @@ export function MistakePreventionPanel({
 
       {/* Filter Segmented Tabs */}
       {issues.length > 0 && (
-        <div className="flex flex-wrap gap-1 p-1 rounded-control bg-background border border-border text-[11px]">
+        <div className="flex flex-wrap gap-1 p-1 rounded-control bg-background border border-border text-xs">
           {filterOptions
             .filter((opt) => opt.id === 'all' || opt.count > 0)
             .map((opt) => {
@@ -336,7 +336,7 @@ export function MistakePreventionPanel({
                           {issue.title}
                         </span>
                       </div>
-                      <div className="text-[10px] text-muted flex flex-wrap items-center gap-1.5 mt-0.5 tabular-nums">
+                      <div className="text-xs text-muted flex flex-wrap items-center gap-1.5 mt-0.5 tabular-nums">
                         <span>{issue.articleLabel}</span>
                         <span aria-hidden="true">·</span>
                         <span>{issue.categoryLabel}</span>
@@ -350,7 +350,7 @@ export function MistakePreventionPanel({
                     <button
                       type="button"
                       onClick={() => onSelectNode(issue.articleId!)}
-                      className="text-[11px] text-primary hover:underline cursor-pointer flex items-center gap-0.5 shrink-0 whitespace-nowrap"
+                      className="text-xs text-primary hover:underline cursor-pointer flex items-center gap-0.5 shrink-0 whitespace-nowrap"
                     >
                       <span>該当箇所へ</span>
                       <ArrowRight className="w-3 h-3" />
@@ -358,10 +358,10 @@ export function MistakePreventionPanel({
                   )}
                 </div>
 
-                <p className="text-[11px] text-muted leading-relaxed">{issue.description}</p>
+                <p className="text-xs text-muted leading-relaxed">{issue.description}</p>
 
                 {issue.canQuickFix && issue.originalText && issue.suggestedText && (
-                  <div className="p-2 rounded-control bg-surface border border-border font-mono text-[11px] space-y-1">
+                  <div className="p-2 rounded-control bg-surface border border-border font-mono text-xs space-y-1">
                     <div className="text-muted line-through truncate">原文: {issue.originalText}</div>
                     <div className="text-foreground font-medium truncate">
                       <span className="text-valid font-semibold mr-1">修正案:</span>
@@ -371,7 +371,7 @@ export function MistakePreventionPanel({
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                  <span className="text-[10px] text-muted leading-snug flex-1 min-w-[180px]">
+                  <span className="text-xs text-muted leading-snug flex-1 min-w-[180px]">
                     {issue.engineerTip}
                   </span>
                   {issue.canQuickFix && (
@@ -402,7 +402,7 @@ export function MistakePreventionPanel({
             )}
             <span>XML構造編集により構造上すでに防げているミス ({xmlProtections.length}領域)</span>
           </span>
-          <span className="text-[11px] text-valid font-medium">自動保証済み</span>
+          <span className="text-xs text-valid font-medium">自動保証済み</span>
         </button>
 
         {showXmlProtections && (
@@ -417,11 +417,11 @@ export function MistakePreventionPanel({
                     <CheckCircle2 className="w-3.5 h-3.5 text-valid shrink-0" />
                     {prot.title}
                   </span>
-                  <span className="text-[10px] text-muted font-mono tabular-nums">
+                  <span className="text-xs text-muted font-mono tabular-nums">
                     {prot.liveMetric}
                   </span>
                 </div>
-                <p className="text-[11px] text-muted leading-relaxed pl-5">{prot.description}</p>
+                <p className="text-xs text-muted leading-relaxed pl-5">{prot.description}</p>
               </div>
             ))}
           </div>
@@ -446,7 +446,7 @@ export function MistakePreventionPanel({
             </span>
           </span>
           <span
-            className={`text-[11px] tabular-nums ${
+            className={`text-xs tabular-nums ${
               brokenRelCount > 0 ? 'text-accent font-semibold' : 'text-muted'
             }`}
           >
@@ -457,12 +457,12 @@ export function MistakePreventionPanel({
         {showRelativeMap && (
           <div className="mt-2">
             {relativeRefs.length === 0 ? (
-              <p className="text-[11px] text-muted py-1.5">
+              <p className="text-xs text-muted py-1.5">
                 この規程内では「前条」「次条」「前項」「次項」「同条」などの相対参照は使用されていません。
               </p>
             ) : (
               <div className="rounded-control border border-border overflow-x-auto bg-background">
-                <table className="w-full border-collapse text-[11px]">
+                <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-border bg-surface text-left text-muted">
                       <th className="px-2.5 py-1.5 font-medium">記述箇所</th>
@@ -498,7 +498,7 @@ export function MistakePreventionPanel({
                             {r.resolvedLabel}
                           </span>
                           {r.shiftedFromBaseline && (
-                            <span className="block text-[10px] text-accent">
+                            <span className="block text-xs text-accent">
                               改版前と相違: {r.shiftedFromBaseline}
                             </span>
                           )}
@@ -531,7 +531,7 @@ export function MistakePreventionPanel({
               <span>リリース前・改定確定チェックリスト（目視確認項目）</span>
             </span>
             <span
-              className={`text-[11px] tabular-nums ${
+              className={`text-xs tabular-nums ${
                 checkedCount === RELEASE_CHECKLIST_ITEMS.length
                   ? 'text-valid font-semibold'
                   : 'text-muted'

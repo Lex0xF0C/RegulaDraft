@@ -542,7 +542,7 @@ export function StructuredEditor({
                 onClick={() =>
                   setRolePanelArticleId((prev) => (prev === article.id ? null : article.id))
                 }
-                className="text-[11px] font-medium px-1.5 py-0.5 rounded border border-primary/30 bg-primary/5 text-primary hover:bg-primary/10 cursor-pointer"
+                className="text-xs font-medium px-1.5 py-0.5 rounded border border-primary/30 bg-primary/5 text-primary hover:bg-primary/10 cursor-pointer"
                 title="クリックして条文の機能役割を変更・確認"
               >
                 {roleLabelMap[activeRole]}
@@ -697,7 +697,7 @@ export function StructuredEditor({
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <p className="text-[11px] text-muted leading-relaxed">
+            <p className="text-xs text-muted leading-relaxed">
               通常の条文は「通常条文」のままで問題ありません。定義・委任・制裁の役割を指定した場合のみ、監査チェック・台帳抽出・AKN 3.1 属性出力が連動します。
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -742,13 +742,13 @@ export function StructuredEditor({
                         : 'border-border bg-surface text-muted hover:text-foreground'
                     }`}
                   >
-                    <div className="font-semibold text-[11px] flex items-center justify-between">
+                    <div className="font-semibold text-xs flex items-center justify-between">
                       <span className={selected ? 'text-primary' : 'text-foreground'}>
                         {opt.title}
                       </span>
-                      {selected && <span className="text-[10px] text-primary">選択中</span>}
+                      {selected && <span className="text-xs text-primary">選択中</span>}
                     </div>
-                    <div className="text-[10px] text-muted mt-0.5 leading-snug">{opt.desc}</div>
+                    <div className="text-xs text-muted mt-0.5 leading-snug">{opt.desc}</div>
                   </button>
                 );
               })}
@@ -806,7 +806,7 @@ export function StructuredEditor({
 
           return (
             <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-control bg-background border border-border/80 text-xs">
-              <span className="text-[11px] text-muted flex items-center gap-1 font-medium whitespace-nowrap">
+              <span className="text-xs text-muted flex items-center gap-1 font-medium whitespace-nowrap">
                 <Users className="w-3 h-3 text-primary" />
                 定義語・出現用語:
               </span>
@@ -815,13 +815,13 @@ export function StructuredEditor({
                   key={def.id}
                   type="button"
                   onClick={() => setActivePopupTermId(def.id)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-control bg-valid/10 text-valid border border-valid/30 text-[11px] font-semibold cursor-pointer hover:bg-valid/20 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-control bg-valid/10 text-valid border border-valid/30 text-xs font-semibold cursor-pointer hover:bg-valid/20 whitespace-nowrap"
                   title="ここで定義されている用語（クリックで定義詳細・全出現箇所を表示）"
                 >
                   <BookmarkPlus className="w-3 h-3" />
                   <span>定義: {def.name}</span>
                   {!def.isRegistered && (
-                    <span className="text-[10px] font-normal text-muted">· 自動検出</span>
+                    <span className="text-xs font-normal text-muted">· 自動検出</span>
                   )}
                 </button>
               ))}
@@ -830,13 +830,13 @@ export function StructuredEditor({
                   key={def.id}
                   type="button"
                   onClick={() => setActivePopupTermId(def.id)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-control bg-surface text-foreground border border-border hover:border-primary text-[11px] cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-control bg-surface text-foreground border border-border hover:border-primary text-xs cursor-pointer whitespace-nowrap"
                   title="クリックで定義条項・意味を確認"
                 >
                   <Tag className="w-3 h-3 text-primary" />
                   <span className="font-medium">{def.name}</span>
                   {def.definedArticleLabel && (
-                    <span className="text-muted text-[10px] tabular-nums">
+                    <span className="text-muted text-xs tabular-nums">
                       ({def.definedArticleLabel})
                     </span>
                   )}
@@ -924,14 +924,14 @@ export function StructuredEditor({
 
         {articlePrevention.length > 0 && !article.isDeleted && (
           <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-control bg-accent/5 border border-accent/30 text-xs">
-            <span className="font-semibold text-accent flex items-center gap-1 text-[11px] whitespace-nowrap">
+            <span className="font-semibold text-accent flex items-center gap-1 text-xs whitespace-nowrap">
               条文ミス防止支援 ({articlePrevention.length}件):
             </span>
             {articlePrevention.map((iss) => (
               <span
                 key={iss.id}
                 title={`${iss.description}\n${iss.engineerTip}`}
-                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-control bg-surface border border-border text-[11px] text-foreground"
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-control bg-surface border border-border text-xs text-foreground"
               >
                 <span className={iss.severity === 'error' ? 'text-accent font-medium' : ''}>
                   [{iss.categoryLabel}] {iss.title}
@@ -952,13 +952,13 @@ export function StructuredEditor({
 
         {articleClb.length > 0 && !article.isDeleted && (
           <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-control bg-primary/5 border border-primary/20 text-xs">
-            <span className="font-semibold text-primary flex items-center gap-1 text-[11px]">
+            <span className="font-semibold text-primary flex items-center gap-1 text-xs">
               表現・表記チェック ({articleClb.length}件):
             </span>
             {articleClb.map((adv) => (
               <span
                 key={adv.id}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-control bg-surface border border-border text-[11px] text-foreground"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-control bg-surface border border-border text-xs text-foreground"
               >
                 <span>{adv.title}</span>
                 {adv.canQuickFix && (
@@ -1053,7 +1053,7 @@ export function StructuredEditor({
                           )}
                         </div>
                         {cues.length > 0 && (
-                          <span className="text-[11px] text-muted">
+                          <span className="text-xs text-muted">
                             {cues.join(' · ')}
                           </span>
                         )}
@@ -1069,7 +1069,7 @@ export function StructuredEditor({
 
             {/* この条文に紐づく手動引用リンク表示 */}
             {doc.citations && doc.citations.filter((c) => c.sourceArticleId === article.id).length > 0 && (
-              <div className="pt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+              <div className="pt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                 <span className="flex items-center gap-1 font-medium text-primary">
                   <Link2 className="w-3 h-3" />
                   引用リンク:
@@ -1097,7 +1097,7 @@ export function StructuredEditor({
                         <button
                           type="button"
                           onClick={() => onSelectDocument(cite.targetDocId!, cite.targetArticleId)}
-                          className="px-1.5 py-0.2 rounded bg-primary/10 text-primary hover:bg-primary/20 text-[10px] font-semibold cursor-pointer flex items-center gap-0.5"
+                          className="px-1.5 py-0.2 rounded bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold cursor-pointer flex items-center gap-0.5"
                           title={`「${cite.targetDocTitle}」へジャンプ`}
                         >
                           <span>規程を開く</span>
@@ -1128,7 +1128,7 @@ export function StructuredEditor({
               if (incoming.length === 0) return null;
 
               return (
-                <div className="pt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <div className="pt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                   <span className="flex items-center gap-1 font-medium text-muted">
                     <ShieldCheck className="w-3 h-3 text-valid" />
                     他規程からの参照 ({incoming.length}件):
@@ -1142,7 +1142,7 @@ export function StructuredEditor({
                       title={`「${fromDoc.meta.title}」へジャンプ`}
                     >
                       <span>{fromDoc.meta.title}</span>
-                      <span className="text-muted text-[10px]">({citation.phrase})</span>
+                      <span className="text-muted text-xs">({citation.phrase})</span>
                       <ArrowRight className="w-2.5 h-2.5 opacity-70" />
                     </button>
                   ))}
@@ -1975,7 +1975,7 @@ export function StructuredEditor({
 
             <div className="space-y-3 text-xs">
               <div className="space-y-1">
-                <span className="text-[11px] text-muted font-medium">定義箇所</span>
+                <span className="text-xs text-muted font-medium">定義箇所</span>
                 <div className="flex items-center justify-between gap-2 p-2.5 rounded-control bg-background border border-border">
                   <span className="font-semibold text-foreground tabular-nums flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-valid shrink-0" />
@@ -1994,7 +1994,7 @@ export function StructuredEditor({
               </div>
 
               <div className="space-y-1">
-                <span className="text-[11px] text-muted font-medium">定義内容・意義</span>
+                <span className="text-xs text-muted font-medium">定義内容・意義</span>
                 <p className="p-2.5 rounded-control bg-background border border-border text-sm text-foreground leading-relaxed">
                   {activePopupTerm.definitionText || '定義文が入力されていません。'}
                 </p>
@@ -2002,10 +2002,10 @@ export function StructuredEditor({
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-muted font-medium">
+                  <span className="text-xs text-muted font-medium">
                     本規程内の出現箇所
                   </span>
-                  <span className="text-[11px] text-muted tabular-nums">
+                  <span className="text-xs text-muted tabular-nums">
                     {activePopupTerm.occurrences.length}条文
                   </span>
                 </div>
@@ -2032,7 +2032,7 @@ export function StructuredEditor({
                           <span className="text-muted font-normal">（{occ.caption}）</span>
                         )}
                         {occ.isDefinitionSite && (
-                          <span className="text-[10px]">[定義元]</span>
+                          <span className="text-xs">[定義元]</span>
                         )}
                       </button>
                     ))}
@@ -2043,7 +2043,7 @@ export function StructuredEditor({
               {activePopupTerm.mandateArticleIds &&
                 activePopupTerm.mandateArticleIds.length > 0 && (
                   <div className="space-y-1">
-                    <span className="text-[11px] text-muted font-medium">主な権限・責務条文</span>
+                    <span className="text-xs text-muted font-medium">主な権限・責務条文</span>
                     <div className="flex flex-wrap gap-1.5">
                       {activePopupTerm.mandateArticleIds.map((mid) => {
                         const mInfo = numbers.get(mid);
@@ -2093,7 +2093,7 @@ export function StructuredEditor({
                   用語台帳に登録 (AKN 3.1連携)
                 </Button>
               ) : (
-                <span className="text-[11px] text-valid flex items-center gap-1 font-medium">
+                <span className="text-xs text-valid flex items-center gap-1 font-medium">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Akoma Ntoso 用語台帳に登録済み
                 </span>

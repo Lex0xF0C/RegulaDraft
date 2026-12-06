@@ -552,7 +552,7 @@ export default function App() {
             <Link2 className="w-3.5 h-3.5" />
             引用リンク
             {activeDoc.citations && activeDoc.citations.length > 0 && (
-              <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded bg-primary/10 text-primary font-mono tabular-nums">
+              <span className="ml-1 text-xs px-1.5 py-0.2 rounded bg-primary/10 text-primary font-mono tabular-nums">
                 {activeDoc.citations.length}
               </span>
             )}
@@ -645,7 +645,7 @@ export default function App() {
                 }`}
               >
                 <span
-                  className={`w-4 h-4 rounded-control text-[10px] font-semibold tabular-nums inline-flex items-center justify-center ${
+                  className={`w-4 h-4 rounded-control text-xs font-semibold tabular-nums inline-flex items-center justify-center ${
                     isActive
                       ? 'bg-primary-foreground/20 text-primary-foreground'
                       : 'bg-surface border border-border text-foreground'
@@ -656,7 +656,7 @@ export default function App() {
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span className="whitespace-nowrap">{item.label}</span>
                 <span
-                  className={`hidden xl:inline text-[10px] font-normal ${
+                  className={`hidden xl:inline text-xs font-normal ${
                     isActive ? 'text-primary-foreground/80' : 'text-muted'
                   }`}
                 >
@@ -666,7 +666,7 @@ export default function App() {
                 {/* Dynamic Contextual Badges */}
                 {item.id === 'edit' && activeDoc.status === 'under_revision' && (
                   <span
-                    className={`text-[10px] px-1.5 py-0 rounded-control font-semibold ${
+                    className={`text-xs px-1.5 py-0 rounded-control font-semibold ${
                       isActive
                         ? 'bg-primary-foreground/20 text-primary-foreground'
                         : 'bg-accent/15 text-accent'
@@ -678,7 +678,7 @@ export default function App() {
                 {item.id === 'review' && (
                   reviewAlertCount > 0 ? (
                     <span
-                      className={`text-[10px] px-1.5 py-0 rounded-control font-semibold tabular-nums ${
+                      className={`text-xs px-1.5 py-0 rounded-control font-semibold tabular-nums ${
                         isActive
                           ? 'bg-primary-foreground/20 text-primary-foreground'
                           : 'bg-accent text-primary-foreground'
@@ -698,7 +698,7 @@ export default function App() {
                   activeDoc.revisions &&
                   activeDoc.revisions.length > 0 && (
                     <span
-                      className={`text-[10px] px-1.5 py-0 rounded-control font-mono tabular-nums ${
+                      className={`text-xs px-1.5 py-0 rounded-control font-mono tabular-nums ${
                         isActive
                           ? 'bg-primary-foreground/20 text-primary-foreground'
                           : 'bg-primary/10 text-primary'

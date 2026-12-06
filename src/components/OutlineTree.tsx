@@ -106,10 +106,10 @@ export function OutlineTree({
               {info?.shortLabel ?? '条'}
             </span>
             {node.isBranch && (
-              <span className="ml-1 text-[10px] font-medium text-primary">枝番</span>
+              <span className="ml-1 text-xs font-medium text-primary">枝番</span>
             )}
             {node.isDeleted ? (
-              <span className="ml-1 text-[10px] font-medium text-accent">削除</span>
+              <span className="ml-1 text-xs font-medium text-accent">削除</span>
             ) : (
               node.caption && (
                 <span className="ml-1 text-muted">（{node.caption}）</span>
@@ -170,7 +170,7 @@ export function OutlineTree({
         </div>
 
         <div className="py-1">
-          <div className="px-3 py-1 text-[11px] font-medium text-muted">本則</div>
+          <div className="px-3 py-1 text-xs font-medium text-muted">本則</div>
           {doc.provisions.length === 0 ? (
             <p className="px-3 py-2 text-xs text-muted">条文がありません。「条追加」から作成してください。</p>
           ) : (
@@ -180,11 +180,11 @@ export function OutlineTree({
 
         <div className="py-1">
           <div className="px-3 py-1 flex items-center justify-between">
-            <span className="text-[11px] font-medium text-muted">附則</span>
+            <span className="text-xs font-medium text-muted">附則</span>
             <button
               type="button"
               onClick={onAddSupplProvision}
-              className="text-[11px] text-primary hover:underline cursor-pointer"
+              className="text-xs text-primary hover:underline cursor-pointer"
             >
               + 附則追加
             </button>
@@ -205,11 +205,11 @@ export function OutlineTree({
 
         <div className="py-1">
           <div className="px-3 py-1 flex items-center justify-between">
-            <span className="text-[11px] font-medium text-muted">別表</span>
+            <span className="text-xs font-medium text-muted">別表</span>
             <button
               type="button"
               onClick={onAddAppendix}
-              className="text-[11px] text-primary hover:underline cursor-pointer"
+              className="text-xs text-primary hover:underline cursor-pointer"
             >
               + 別表追加
             </button>

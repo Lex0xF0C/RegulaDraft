@@ -295,7 +295,7 @@ export function PublishStudioView({
                   新旧対照・公開出力スタジオ: {doc.meta.title}
                 </h1>
                 <span
-                  className={`text-[11px] px-2 py-0.5 rounded-control font-medium border ${
+                  className={`text-xs px-2 py-0.5 rounded-control font-medium border ${
                     doc.status === 'under_revision'
                       ? 'bg-accent/10 text-accent border-accent/30'
                       : doc.status === 'repealed'
@@ -533,15 +533,15 @@ export function PublishStudioView({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] pt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs pt-1">
                   <div className="px-2.5 py-1.5 rounded-control border border-border bg-background">
-                    <div className="text-[10px] text-muted">① XML構文（DOMParser）</div>
+                    <div className="text-xs text-muted">① XML構文（DOMParser）</div>
                     <div className={aknValidation.syntaxPassed ? 'text-valid font-semibold' : 'text-accent font-semibold'}>
                       {aknValidation.syntaxPassed ? '整形式 OK' : '構文エラー'}
                     </div>
                   </div>
                   <div className="px-2.5 py-1.5 rounded-control border border-border bg-background">
-                    <div className="text-[10px] text-muted">② 内蔵構造規則（独自抜粋）</div>
+                    <div className="text-xs text-muted">② 内蔵構造規則（独自抜粋）</div>
                     <div
                       className={
                         aknValidation.schemaRuleErrors === 0
@@ -555,13 +555,13 @@ export function PublishStudioView({
                     </div>
                   </div>
                   <div className="px-2.5 py-1.5 rounded-control border border-accent/40 bg-accent/5">
-                    <div className="text-[10px] text-muted">③ 公式 XSD スキーマ照合</div>
+                    <div className="text-xs text-muted">③ 公式 XSD スキーマ照合</div>
                     <div className="text-accent font-semibold">
                       未検証（XSD 照合なし）
                     </div>
                   </div>
                   <div className="px-2.5 py-1.5 rounded-control border border-border bg-background">
-                    <div className="text-[10px] text-muted">④ 意味・参照整合</div>
+                    <div className="text-xs text-muted">④ 意味・参照整合</div>
                     <div
                       className={
                         aknValidation.semanticErrors === 0 && aknValidation.warnings === 0
@@ -608,7 +608,7 @@ export function PublishStudioView({
               </div>
             </div>
 
-            <div className="p-2.5 rounded-control border border-border bg-background text-[11px] space-y-1.5">
+            <div className="p-2.5 rounded-control border border-border bg-background text-xs space-y-1.5">
               <div className="flex items-start gap-1.5 text-foreground/90 font-medium">
                 {aknValidation.schemaRuleErrors === 0 && aknValidation.syntaxPassed ? (
                   <CheckCircle2 className="w-3.5 h-3.5 text-valid shrink-0 mt-0.5" />
@@ -617,7 +617,7 @@ export function PublishStudioView({
                 )}
                 <span>{aknValidation.xsdNotice}</span>
               </div>
-              <p className="text-[11px] text-muted pl-5 leading-relaxed">
+              <p className="text-xs text-muted pl-5 leading-relaxed">
                 {aknValidation.schemaRuleScopeNote}
               </p>
 
@@ -625,7 +625,7 @@ export function PublishStudioView({
                 <ul className="space-y-1 pl-5 list-disc text-foreground pt-1 border-t border-border/60">
                   {aknValidation.issues.map((issue, idx) => (
                     <li key={`${issue.code}-${idx}`} className={issue.severity === 'error' ? 'text-accent' : 'text-muted'}>
-                      <span className="font-mono text-[10px] mr-1.5">
+                      <span className="font-mono text-xs mr-1.5">
                         [{issue.stage === 'syntax' ? '構文' : issue.stage === 'schema' ? '内蔵構造規則' : '意味・参照'} / {issue.code}]
                       </span>
                       {issue.message}
@@ -638,7 +638,7 @@ export function PublishStudioView({
             {(aknVersion === '3.1' ||
               preservationStats.totalFragments > 0 ||
               preservationStats.preservedInlineCount > 0) && (
-              <div className="p-2.5 rounded-control border border-primary/20 bg-primary/5 text-[11px] flex flex-wrap items-center gap-2 text-muted">
+              <div className="p-2.5 rounded-control border border-primary/20 bg-primary/5 text-xs flex flex-wrap items-center gap-2 text-muted">
                 {aknVersion === '3.1' && (
                   <>
                     <span className="font-semibold text-primary flex items-center gap-1">
@@ -686,7 +686,7 @@ export function PublishStudioView({
                 <tbody>
                   {xmlLines.map((line, idx) => (
                     <tr key={idx} className="hover:bg-surface/80">
-                      <td className="select-none px-2 py-0 text-right text-[11px] text-muted/70 tabular-nums border-r border-border/50 w-10 align-top">
+                      <td className="select-none px-2 py-0 text-right text-xs text-muted/70 tabular-nums border-r border-border/50 w-10 align-top">
                         {idx + 1}
                       </td>
                       <td className="px-2.5 py-0 whitespace-pre text-foreground">{line}</td>

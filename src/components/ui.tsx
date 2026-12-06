@@ -55,7 +55,7 @@ export const Field = ({
   <label className={`flex flex-col gap-1 min-w-0 ${className}`}>
     <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
       <span>{label}</span>
-      {hint && <span className="text-[11px] font-normal text-muted">{hint}</span>}
+      {hint && <span className="text-xs font-normal text-muted">{hint}</span>}
     </span>
     {children}
   </label>

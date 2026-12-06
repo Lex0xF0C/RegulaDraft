@@ -161,25 +161,25 @@ export function ReviewGateView({
           {/* サマリー指標 */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-border/60 text-xs tabular-nums">
             <div className="p-2.5 rounded-control border border-border bg-background">
-              <div className="text-[11px] text-muted">重大エラー（リンク切れ等）</div>
+              <div className="text-xs text-muted">重大エラー（リンク切れ等）</div>
               <div className={`text-base font-semibold mt-0.5 ${errorCount > 0 ? 'text-accent' : 'text-valid'}`}>
                 {errorCount} 件
               </div>
             </div>
             <div className="p-2.5 rounded-control border border-border bg-background">
-              <div className="text-[11px] text-muted">要注意・表現改善候補</div>
+              <div className="text-xs text-muted">要注意・表現改善候補</div>
               <div className="text-base font-semibold text-foreground mt-0.5">
                 {warningCount} 件
               </div>
             </div>
             <div className="p-2.5 rounded-control border border-border bg-background">
-              <div className="text-[11px] text-muted">相対参照の追跡・照合</div>
+              <div className="text-xs text-muted">相対参照の追跡・照合</div>
               <div className="text-base font-semibold text-foreground mt-0.5">
                 {preventionAudit.relativeRefs.length} 箇所
               </div>
             </div>
             <div className="p-2.5 rounded-control border border-border bg-background">
-              <div className="text-[11px] text-muted">人間による公開前チェック</div>
+              <div className="text-xs text-muted">人間による公開前チェック</div>
               <div
                 className={`text-base font-semibold mt-0.5 ${
                   checkedCount === RELEASE_CHECKLIST_ITEMS.length ? 'text-valid' : 'text-primary'
@@ -232,7 +232,7 @@ export function ReviewGateView({
               </div>
 
               {clbItems.length > 0 && (
-                <div className="flex flex-wrap gap-1 text-[11px]">
+                <div className="flex flex-wrap gap-1 text-xs">
                   {[
                     { id: 'all', label: 'すべて', count: clbItems.length },
                     {
@@ -310,7 +310,7 @@ export function ReviewGateView({
                               <span className={isWarn ? 'text-accent' : 'text-foreground'}>
                                 {item.title}
                               </span>
-                              <span className="text-[10px] text-muted font-normal">
+                              <span className="text-xs text-muted font-normal">
                                 ({item.articleLabel})
                               </span>
                             </div>
@@ -318,7 +318,7 @@ export function ReviewGateView({
                               <button
                                 type="button"
                                 onClick={() => onJumpToArticleInEdit(item.articleId!)}
-                                className="text-[11px] text-primary hover:underline cursor-pointer flex items-center gap-0.5 shrink-0"
+                                className="text-xs text-primary hover:underline cursor-pointer flex items-center gap-0.5 shrink-0"
                               >
                                 <span>編集画面で開く</span>
                                 <ArrowRight className="w-3 h-3" />
@@ -326,7 +326,7 @@ export function ReviewGateView({
                             )}
                           </div>
 
-                          <div className="p-2 rounded bg-surface border border-border font-mono text-[11px] space-y-1">
+                          <div className="p-2 rounded bg-surface border border-border font-mono text-xs space-y-1">
                             <div className="text-muted line-through truncate">原文: {item.originalText}</div>
                             <div className="text-foreground font-medium truncate">
                               <span className="text-valid font-semibold mr-1">推:</span>
@@ -334,7 +334,7 @@ export function ReviewGateView({
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between gap-2 text-[10px] text-muted">
+                          <div className="flex items-center justify-between gap-2 text-xs text-muted">
                             <span>{item.clbCitation}</span>
                             {item.canQuickFix && (
                               <Button size="sm" tone="quiet" onClick={() => handleApplyClbFix(item)}>
@@ -390,14 +390,14 @@ export function ReviewGateView({
                           <button
                             type="button"
                             onClick={() => onJumpToArticleInEdit(item.targetArticleId!)}
-                            className="text-[11px] text-primary hover:underline cursor-pointer shrink-0 flex items-center gap-0.5"
+                            className="text-xs text-primary hover:underline cursor-pointer shrink-0 flex items-center gap-0.5"
                           >
                             <span>編集へ</span>
                             <ArrowRight className="w-3 h-3" />
                           </button>
                         )}
                       </div>
-                      <p className="text-[11px] text-muted">{item.description}</p>
+                      <p className="text-xs text-muted">{item.description}</p>
                     </div>
                   ))}
                 </div>
@@ -405,11 +405,11 @@ export function ReviewGateView({
 
               {refLinks.length > 0 && (
                 <div className="pt-2 border-t border-border/60">
-                  <div className="text-[11px] font-medium text-muted mb-1.5">
+                  <div className="text-xs font-medium text-muted mb-1.5">
                     検出された条文間参照 ({refLinks.length}件)
                   </div>
                   <div className="rounded-control border border-border overflow-x-auto bg-background">
-                    <table className="w-full border-collapse text-[11px]">
+                    <table className="w-full border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-border bg-surface text-left text-muted">
                           <th className="px-2.5 py-1.5 font-medium">引用元</th>
@@ -460,7 +460,7 @@ export function ReviewGateView({
                   <h2 className="text-xs font-semibold text-foreground">
                     人間側で精査すべき判断ライン
                   </h2>
-                  <p className="text-[11px] text-muted">
+                  <p className="text-xs text-muted">
                     構文チェックだけでは防げない業務要件・数値閾値・法解釈をここで確認します。
                   </p>
                 </div>
@@ -480,12 +480,12 @@ export function ReviewGateView({
                   引用リンク管理
                 </Button>
               </div>
-              <p className="text-[11px] text-muted leading-relaxed">
+              <p className="text-xs text-muted leading-relaxed">
                 本規程を引用している他規程や外部法令（個人情報保護法等）側で、今回の制定・改定に伴う同時修正が不要かを確認してください。
               </p>
 
               {incomingReferences.length === 0 ? (
-                <div className="p-2.5 rounded-control bg-background border border-border text-[11px] text-muted">
+                <div className="p-2.5 rounded-control bg-background border border-border text-xs text-muted">
                   この規程を引用している他規程リンクは現在ありません。
                 </div>
               ) : (
@@ -499,7 +499,7 @@ export function ReviewGateView({
                         <div className="font-semibold text-foreground truncate">
                           {ref.sourceDoc.meta.title}
                         </div>
-                        <div className="text-[11px] text-muted truncate">
+                        <div className="text-xs text-muted truncate">
                           引用: 「{ref.phrase}」{ref.targetRef ? ` → ${ref.targetRef}` : ''}
                         </div>
                       </div>
@@ -508,7 +508,7 @@ export function ReviewGateView({
                         onClick={() =>
                           onSelectOtherDocumentAndEdit(ref.sourceDoc.id, ref.sourceArticleId)
                         }
-                        className="text-[11px] text-primary hover:underline cursor-pointer shrink-0 font-medium"
+                        className="text-xs text-primary hover:underline cursor-pointer shrink-0 font-medium"
                       >
                         相手規程を編集
                       </button>

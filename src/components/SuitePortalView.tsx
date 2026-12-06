@@ -145,7 +145,7 @@ export function SuitePortalView({
                   <span>新規規程・下位基準を策定する</span>
                   <ArrowRight className="w-3.5 h-3.5 text-muted group-hover:text-primary shrink-0" />
                 </div>
-                <p className="text-[11px] text-muted leading-relaxed">
+                <p className="text-xs text-muted leading-relaxed">
                   上位規程から委任される基準・要領（例：インシデント対応基準）や独立規程を標準骨子から作成します。
                 </p>
               </div>
@@ -164,7 +164,7 @@ export function SuitePortalView({
                   <span>Word・PDFの既存原文をXML化する</span>
                   <ArrowRight className="w-3.5 h-3.5 text-muted group-hover:text-primary shrink-0" />
                 </div>
-                <p className="text-[11px] text-muted leading-relaxed">
+                <p className="text-xs text-muted leading-relaxed">
                   手元のテキストを貼り付けると、章・条・項・号・附則を自動解析して構造化規程へ変換します。
                 </p>
               </div>
@@ -183,7 +183,7 @@ export function SuitePortalView({
                   <span>参照法令(e-Gov)・JSONを読み込む</span>
                   <ArrowRight className="w-3.5 h-3.5 text-muted group-hover:text-primary shrink-0" />
                 </div>
-                <p className="text-[11px] text-muted leading-relaxed">
+                <p className="text-xs text-muted leading-relaxed">
                   個人情報保護法や労基法など外部根拠法令の取込、または保存済みJSONファイルの復元を行います。
                 </p>
               </div>
@@ -213,11 +213,11 @@ export function SuitePortalView({
             <Surface className="p-4 space-y-4 border-primary/30">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-primary">
+                  <span className="text-xs font-medium text-primary">
                     {inferRegulationSystem(activeDoc)} · {inferDocumentCategory(activeDoc)}
                   </span>
                   <span
-                    className={`text-[11px] px-2 py-0.5 rounded-control font-medium border ${
+                    className={`text-xs px-2 py-0.5 rounded-control font-medium border ${
                       activeDoc.status === 'under_revision'
                         ? 'bg-accent/10 text-accent border-accent/30'
                         : activeDoc.status === 'repealed'
@@ -240,7 +240,7 @@ export function SuitePortalView({
                   {activeNodeInfo?.hierarchyDepthLabel || '単体'} · {activeStats.total}条
                   {activeDoc.meta.department ? ` · 所管: ${activeDoc.meta.department}` : ''}
                 </p>
-                <p className="text-[11px] text-muted tabular-nums">
+                <p className="text-xs text-muted tabular-nums">
                   施行日 {activeDoc.meta.effectiveDate} · 版履歴 {activeDoc.revisions?.length ?? 0}件
                 </p>
               </div>
@@ -295,7 +295,7 @@ export function SuitePortalView({
                 </span>
               </div>
               {incomingToActiveDoc.length === 0 ? (
-                <p className="text-[11px] text-muted leading-relaxed">
+                <p className="text-xs text-muted leading-relaxed">
                   他規程からの直接引用リンクは登録されていません。改定・条番号変更時の他規程への波及は軽微です。
                 </p>
               ) : (
@@ -309,7 +309,7 @@ export function SuitePortalView({
                         <div className="font-semibold text-foreground truncate">
                           {item.sourceDoc.meta.title} ({item.sourceArticleLabel})
                         </div>
-                        <p className="text-[11px] text-muted truncate">
+                        <p className="text-xs text-muted truncate">
                           「{item.phrase}」
                           {item.targetArticleRef ? ` → ${item.targetArticleRef}` : ''}
                         </p>
@@ -320,7 +320,7 @@ export function SuitePortalView({
                           onSelectDocument(item.sourceDoc.id, item.sourceArticleId);
                           onGoToEdit();
                         }}
-                        className="text-[11px] text-primary hover:underline cursor-pointer shrink-0 font-medium"
+                        className="text-xs text-primary hover:underline cursor-pointer shrink-0 font-medium"
                       >
                         開く
                       </button>
@@ -341,7 +341,7 @@ export function SuitePortalView({
                   <button
                     type="button"
                     onClick={() => onOpenCitationForDoc(activeDoc.id)}
-                    className="text-[11px] text-primary hover:underline cursor-pointer flex items-center gap-1"
+                    className="text-xs text-primary hover:underline cursor-pointer flex items-center gap-1"
                   >
                     <Link2 className="w-3 h-3" />
                     リンク管理
@@ -362,7 +362,7 @@ export function SuitePortalView({
                             </span>
                             {item.label}（{item.caption || '無題'}）
                           </div>
-                          <div className={`text-[11px] truncate ${hasLink ? 'text-muted' : 'text-accent'}`}>
+                          <div className={`text-xs truncate ${hasLink ? 'text-muted' : 'text-accent'}`}>
                             {hasLink
                               ? `連携先: ${item.linkedCitations.map((c) => c.targetDocTitle || c.phrase).join(' / ')}`
                               : 'リンク先未設定'}
@@ -374,7 +374,7 @@ export function SuitePortalView({
                             onSelectDocument(activeDoc.id, item.articleId);
                             onGoToEdit();
                           }}
-                          className="text-[11px] text-primary hover:underline cursor-pointer shrink-0"
+                          className="text-xs text-primary hover:underline cursor-pointer shrink-0"
                         >
                           編集
                         </button>

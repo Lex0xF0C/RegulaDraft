@@ -727,13 +727,13 @@ export function DocumentAddDialog({
                         <span>Akoma Ntoso XML 解析・検証プレビュー: {aknPendingImport.doc.meta.title}</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-[11px]">
+                        <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-xs">
                           {aknPendingImport.report.sourceFormat === 'akn_3_1'
                             ? 'AKN 3.1 (Core v2.0 互換プロファイル)'
                             : 'AKN 3.0 (Core v1.0)'}
                         </span>
                         {aknPendingImport.report.detectedVersionAttr && (
-                          <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-[11px] text-muted">
+                          <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-xs text-muted">
                             version=&quot;{aknPendingImport.report.detectedVersionAttr}&quot;
                           </span>
                         )}
@@ -741,43 +741,43 @@ export function DocumentAddDialog({
                     </div>
 
                     {aknPendingImport.report.detectedNamespaceUri && (
-                      <div className="text-[11px] text-muted font-mono bg-background border border-border rounded px-2 py-1 break-all">
+                      <div className="text-xs text-muted font-mono bg-background border border-border rounded px-2 py-1 break-all">
                         検出名前空間: {aknPendingImport.report.detectedNamespaceUri}
                       </div>
                     )}
 
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                       <div className="p-2 rounded bg-background border border-border">
-                        <div className="text-[10px] text-muted">取込条文数</div>
+                        <div className="text-xs text-muted">取込条文数</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.importedArticlesCount}条
                         </div>
                       </div>
                       <div className="p-2 rounded bg-background border border-border">
-                        <div className="text-[10px] text-muted">章・節等</div>
+                        <div className="text-xs text-muted">章・節等</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.importedContainersCount}区分
                         </div>
                       </div>
                       <div className="p-2 rounded bg-background border border-border">
-                        <div className="text-[10px] text-muted">主体・用語定義</div>
+                        <div className="text-xs text-muted">主体・用語定義</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.importedEntitiesCount}件
                         </div>
                       </div>
                       <div className="p-2 rounded bg-background border border-border">
-                        <div className="text-[10px] text-muted">インライン保持</div>
+                        <div className="text-xs text-muted">インライン保持</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.preservedInlineCount ?? 0}箇所
                         </div>
                       </div>
                       <div className="p-2 rounded bg-background border border-border">
-                        <div className="text-[10px] text-muted">未対応XML保持</div>
+                        <div className="text-xs text-muted">未対応XML保持</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.preservedFragmentsCount}断片
                         </div>
                         {aknPendingImport.report.preservedFragmentsCount > 0 && (
-                          <div className="text-[10px] text-muted tabular-nums">
+                          <div className="text-xs text-muted tabular-nums">
                             復元 {aknPendingImport.report.restorableFragmentsCount ?? 0} / 退避{' '}
                             {aknPendingImport.report.metadataFallbackFragmentsCount ?? 0}
                           </div>
@@ -791,7 +791,7 @@ export function DocumentAddDialog({
                           <AlertTriangle className="w-3.5 h-3.5" />
                           変換・保持に関する確認事項 ({aknPendingImport.report.warnings.length}件)
                         </div>
-                        <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-muted max-h-28 overflow-y-auto">
+                        <ul className="list-disc pl-5 space-y-0.5 text-xs text-muted max-h-28 overflow-y-auto">
                           {aknPendingImport.report.warnings.map((w, i) => (
                             <li key={i}>{w}</li>
                           ))}
@@ -799,7 +799,7 @@ export function DocumentAddDialog({
                       </div>
                     )}
 
-                    <div className="space-y-1 text-[11px] text-muted">
+                    <div className="space-y-1 text-xs text-muted">
                       <p>
                         <code>&lt;conclusions&gt;</code> や <code>&lt;body&gt;</code> 内の未対応構造は元位置復元候補として、それ以外は{' '}
                         <code>&lt;proprietary&gt;</code> 配下へ退避保持します（公式 XSD 照合は未実施、内蔵規則による抜粋検査のみ実施）。
@@ -915,7 +915,7 @@ export function DocumentAddDialog({
                             <div className="font-medium text-foreground truncate">
                               {item.lawName}
                             </div>
-                            <div className="text-[11px] text-muted">{item.lawNo}</div>
+                            <div className="text-xs text-muted">{item.lawNo}</div>
                           </div>
                           <Button
                             size="sm"

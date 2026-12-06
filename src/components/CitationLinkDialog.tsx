@@ -439,7 +439,7 @@ export function CitationLinkDialog({
           {targetType === 'external_law' && (
             <div className="p-2.5 rounded-control border border-border bg-surface space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-foreground flex items-center gap-1">
+                <span className="text-xs font-semibold text-foreground flex items-center gap-1">
                   <BookOpen className="w-3.5 h-3.5 text-primary" />
                   主要関連法令・e-Gov 法令検索から選択
                 </span>
@@ -462,7 +462,7 @@ export function CitationLinkDialog({
                       setTargetDocTitle(law.title);
                       if (!note.trim()) setNote(`根拠法令: ${law.lawNum}`);
                     }}
-                    className="px-2 py-1 rounded-control border border-border bg-background hover:border-primary text-[11px] text-foreground cursor-pointer"
+                    className="px-2 py-1 rounded-control border border-border bg-background hover:border-primary text-xs text-foreground cursor-pointer"
                     title={law.lawNum}
                   >
                     {law.hint}
@@ -507,26 +507,26 @@ export function CitationLinkDialog({
                   </div>
 
                   {egovError && (
-                    <p className="text-[11px] text-accent">{egovError}</p>
+                    <p className="text-xs text-accent">{egovError}</p>
                   )}
 
                   {lawList.length > 0 && !loadedLawDoc && (
                     <div className="border border-border rounded-control divide-y divide-border/50 max-h-40 overflow-y-auto bg-background">
                       {filteredLaws.length === 0 ? (
-                        <p className="p-2.5 text-[11px] text-muted">
+                        <p className="p-2.5 text-xs text-muted">
                           一致する法令が見つかりませんでした。
                         </p>
                       ) : (
                         filteredLaws.map((item) => (
                           <div
                             key={item.lawId}
-                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]"
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
                           >
                             <div className="min-w-0">
                               <div className="font-medium text-foreground truncate">
                                 {item.lawName}
                               </div>
-                              <div className="text-[10px] text-muted">{item.lawNo}</div>
+                              <div className="text-xs text-muted">{item.lawNo}</div>
                             </div>
                             <Button
                               size="sm"
@@ -547,14 +547,14 @@ export function CitationLinkDialog({
                       <div className="flex items-center justify-between gap-2">
                         <div className="font-semibold text-foreground">
                           {loadedLawDoc.meta.title}
-                          <span className="ml-2 text-[10px] text-muted font-normal">
+                          <span className="ml-2 text-xs text-muted font-normal">
                             ({loadedLawDoc.meta.lawNum})
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => setLoadedLawDoc(null)}
-                          className="text-[11px] text-primary hover:underline cursor-pointer"
+                          className="text-xs text-primary hover:underline cursor-pointer"
                         >
                           別法令を選び直す
                         </button>
@@ -575,7 +575,7 @@ export function CitationLinkDialog({
                       </Field>
 
                       {selectedLawArticleObj && (
-                        <div className="p-2 rounded bg-surface border border-border text-[11px] text-muted max-h-24 overflow-y-auto leading-relaxed">
+                        <div className="p-2 rounded bg-surface border border-border text-xs text-muted max-h-24 overflow-y-auto leading-relaxed">
                           {selectedLawArticleObj.art.paragraphs
                             .map((p) => p.content)
                             .join(' ')}
@@ -654,7 +654,7 @@ export function CitationLinkDialog({
                         )}
                       </div>
                       {cite.note && (
-                        <p className="text-[11px] text-muted">{cite.note}</p>
+                        <p className="text-xs text-muted">{cite.note}</p>
                       )}
                     </div>
                     <Button

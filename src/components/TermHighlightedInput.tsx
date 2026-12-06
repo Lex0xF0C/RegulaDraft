@@ -76,7 +76,7 @@ export function TermHighlightedInput({
           className={`${inputClassName} resize-y leading-relaxed`}
         />
         {matchedDefs.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
             <span className="inline-flex items-center gap-1">
               <BookOpen className="w-3 h-3 text-primary" />
               検出用語:
@@ -90,14 +90,14 @@ export function TermHighlightedInput({
                   e.preventDefault();
                 }}
                 onClick={() => onSelectTerm(def)}
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-control border text-[11px] cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-control border text-xs cursor-pointer transition-colors ${
                   isDefSite
                     ? 'bg-valid/10 border-valid/40 text-valid font-semibold hover:bg-valid/20'
                     : 'bg-primary/10 border-primary/30 text-primary font-medium hover:bg-primary/20'
                 }`}
               >
                 <span>{def.name}</span>
-                {isDefSite && <span className="text-[10px]">[定義]</span>}
+                {isDefSite && <span className="text-xs">[定義]</span>}
               </button>
             ))}
           </div>
@@ -140,7 +140,7 @@ export function TermHighlightedInput({
           >
             {seg.text}
             {isDefSite && (
-              <span className="ml-0.5 text-[10px] font-medium text-valid select-none">
+              <span className="ml-0.5 text-xs font-medium text-valid select-none">
                 [定義]
               </span>
             )}
@@ -154,7 +154,7 @@ export function TermHighlightedInput({
           setIsEditing(true);
         }}
         aria-label={`${ariaLabel}を編集`}
-        className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-control border border-border bg-background/90 text-[11px] text-muted hover:text-foreground hover:border-primary/50 cursor-pointer opacity-75 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+        className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-control border border-border bg-background/90 text-xs text-muted hover:text-foreground hover:border-primary/50 cursor-pointer opacity-75 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
       >
         <Pencil className="w-2.5 h-2.5" />
         <span>編集</span>

@@ -71,7 +71,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
                 <Link2 className="w-3.5 h-3.5 text-primary" />
                 1. リンク切れ・削除条文参照の自動検出
               </span>
-              <p className="text-muted text-[11px] mt-0.5">
+              <p className="text-muted text-xs mt-0.5">
                 「③ ミス防止・精査」画面により、存在しない条項・項・号への参照、前条・次条・同条のポインタズレ、読替元文言の不一致、括弧閉じ忘れ等を機械的に即時警告します。
               </p>
             </div>
@@ -80,7 +80,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
                 <CheckCircle2 className="w-3.5 h-3.5 text-valid" />
                 2. 改正枝番（第N条の2）の自動整合
               </span>
-              <p className="text-muted text-[11px] mt-0.5">
+              <p className="text-muted text-xs mt-0.5">
                 「枝番挿入」により、後続の条番号をずらさずに新条項を安全に追加。Akoma Ntoso の <code>eId</code> へ自動変換されます。
               </p>
             </div>
@@ -89,7 +89,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
                 <BookOpen className="w-3.5 h-3.5 text-primary" />
                 3. 定義語・重要用語の追跡
               </span>
-              <p className="text-muted text-[11px] mt-0.5">
+              <p className="text-muted text-xs mt-0.5">
                 定義条項で定めた用語を条文執筆中にリアルタイムハイライトし、クリックだけで定義元と意味を確認できます。
               </p>
             </div>
@@ -98,7 +98,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
                 <Cpu className="w-3.5 h-3.5 text-primary" />
                 4. 現行版保持・新旧対照表の自動生成
               </span>
-              <p className="text-muted text-[11px] mt-0.5">
+              <p className="text-muted text-xs mt-0.5">
                 「改正を開始」で現行版を自動スナップショット保存し、「④ 新旧対照・出力」画面で新旧対照表（印刷HTML・CSV）・Akoma Ntoso XML（互換プロファイル）を一貫生成します。
               </p>
             </div>
@@ -149,7 +149,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
           </ul>
         </div>
 
-        <div className="pt-2 border-t border-border flex items-center justify-between text-[11px] text-muted">
+        <div className="pt-2 border-t border-border flex items-center justify-between text-xs text-muted">
           <span>Author: Lex0xF0C · License: MIT</span>
           <Button size="sm" onClick={onClose}>
             閉じる

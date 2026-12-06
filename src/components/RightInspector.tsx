@@ -423,7 +423,7 @@ export function RightInspector({
             >
               <span>{tab.label}</span>
               {tab.badge !== undefined && (
-                <span className="text-[10px] px-1 py-0 rounded-control bg-accent text-primary-foreground font-semibold tabular-nums">
+                <span className="text-xs px-1 py-0 rounded-control bg-accent text-primary-foreground font-semibold tabular-nums">
                   {tab.badge}
                 </span>
               )}
@@ -546,7 +546,7 @@ export function RightInspector({
                   役職・社内機関・用語の定義台帳
                 </h3>
               </div>
-              <p className="text-[11px] text-muted mt-0.5">
+              <p className="text-xs text-muted mt-0.5">
                 「情報セキュリティ責任者」等の主体を条文と紐づけ、AKN 3.1の&lt;references&gt;及び権限条項と連動させます。
               </p>
             </div>
@@ -572,7 +572,7 @@ export function RightInspector({
           </div>
 
           {/* Filter Pills */}
-          <div className="flex flex-wrap gap-1 text-[11px]">
+          <div className="flex flex-wrap gap-1 text-xs">
             {(
               [
                 { id: 'all', label: 'すべて', count: doc.entities?.length || 0 },
@@ -771,7 +771,7 @@ export function RightInspector({
                       <div className="flex items-start justify-between gap-2">
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-primary/10 text-primary font-medium text-[11px]">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-primary/10 text-primary font-medium text-xs">
                               <Icon className="w-3 h-3" />
                               {meta.label}
                             </span>
@@ -779,13 +779,13 @@ export function RightInspector({
                               {ent.name}
                             </span>
                             {ent.aliases && ent.aliases.length > 0 && (
-                              <span className="text-[11px] text-muted">
+                              <span className="text-xs text-muted">
                                 ({ent.aliases.join(', ')})
                               </span>
                             )}
                           </div>
                           {ent.definedArticleLabel && (
-                            <div className="text-[11px] text-muted flex items-center gap-1">
+                            <div className="text-xs text-muted flex items-center gap-1">
                               <span>定義元:</span>
                               <button
                                 type="button"
@@ -843,7 +843,7 @@ export function RightInspector({
                       )}
 
                       {/* Occurrences within current document */}
-                      <div className="pt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <div className="pt-1 flex flex-wrap items-center gap-1.5 text-xs">
                         <span className="text-muted">本規程内の権限・出現 ({occurrences.length}箇所):</span>
                         {occurrences.length === 0 ? (
                           <span className="text-muted italic">（本文中での直接言及なし）</span>
@@ -863,7 +863,7 @@ export function RightInspector({
 
                       {/* Cross-regulation occurrences */}
                       {crossDocs.length > 0 && (
-                        <div className="pt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <div className="pt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
                           <span className="text-muted">他規程での参照:</span>
                           {crossDocs.map((cd, idx) => (
                             <span
@@ -915,7 +915,7 @@ export function RightInspector({
                     }`}
                   >
                     <div className="text-xs font-semibold text-foreground">{preset.label}</div>
-                    <div className="text-[11px] text-muted mt-0.5">{preset.description}</div>
+                    <div className="text-xs text-muted mt-0.5">{preset.description}</div>
                   </button>
                 );
               })}
@@ -1130,7 +1130,7 @@ export function RightInspector({
       {/* 次ステップ遷移フッター */}
       {onGoToReview && (
         <div className="shrink-0 px-3 py-2.5 border-t border-border bg-background flex items-center justify-between gap-2">
-          <div className="text-[11px] text-muted flex items-center gap-1.5 tabular-nums">
+          <div className="text-xs text-muted flex items-center gap-1.5 tabular-nums">
             <ShieldAlert className={`w-3.5 h-3.5 ${totalAlertCount > 0 ? 'text-accent' : 'text-valid'}`} />
             <span>
               {totalAlertCount > 0

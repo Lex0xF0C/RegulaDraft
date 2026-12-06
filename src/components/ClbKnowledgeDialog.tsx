@@ -413,7 +413,7 @@ export function ClbKnowledgeDialog({ open, onClose }: ClbKnowledgeDialogProps) {
                         <span className="font-mono font-bold text-primary">{s.step}</span>
                         <span className="font-semibold text-foreground">{s.name}</span>
                       </div>
-                      <span className="text-muted text-[11px]">{s.desc}</span>
+                      <span className="text-muted text-xs">{s.desc}</span>
                     </div>
                   ))}
                 </div>

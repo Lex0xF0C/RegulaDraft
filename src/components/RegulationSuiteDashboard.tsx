@@ -535,7 +535,7 @@ function SuiteSvgGraph({
       </div>
 
       {/* Graph Legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted px-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted px-1">
         <span className="inline-flex items-center gap-1.5">
           <svg width="24" height="10" aria-hidden="true">
             <line x1="0" y1="5" x2="22" y2="5" stroke="var(--color-primary)" strokeWidth="2" />
@@ -651,7 +651,7 @@ export function RegulationSuiteDashboard({
           {/* Header Row */}
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 space-y-0.5">
-              <div className="text-[11px] text-muted flex flex-wrap items-center gap-1.5 tabular-nums">
+              <div className="text-xs text-muted flex flex-wrap items-center gap-1.5 tabular-nums">
                 <span className="font-semibold text-primary">{node.documentCategory}</span>
                 <span aria-hidden="true">·</span>
                 <span>{node.hierarchyDepthLabel}</span>
@@ -698,7 +698,7 @@ export function RegulationSuiteDashboard({
           </div>
 
           {/* Citation & Back-Reference Rows */}
-          <div className="mt-2 pt-2 border-t border-border/50 space-y-1.5 text-[11px]">
+          <div className="mt-2 pt-2 border-t border-border/50 space-y-1.5 text-xs">
             {/* Outgoing Citations (引用 →) */}
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-muted font-medium shrink-0 inline-flex items-center gap-1">
@@ -810,7 +810,7 @@ export function RegulationSuiteDashboard({
             <div className="text-sm font-semibold tabular-nums font-mono text-foreground">
               {analysis.stats.totalDocs}件
             </div>
-            <div className="text-[10px] text-muted tabular-nums">
+            <div className="text-xs text-muted tabular-nums">
               {analysis.stats.systemCount}つの規程系統
             </div>
           </div>
@@ -819,7 +819,7 @@ export function RegulationSuiteDashboard({
             <div className="text-sm font-semibold tabular-nums font-mono text-foreground">
               最深 {analysis.stats.maxDepth}階層
             </div>
-            <div className="text-[10px] text-muted tabular-nums">
+            <div className="text-xs text-muted tabular-nums">
               委任リンク {analysis.stats.delegationCount}本
             </div>
           </div>
@@ -829,7 +829,7 @@ export function RegulationSuiteDashboard({
               {analysis.stats.citationCount}本
             </div>
             <div
-              className={`text-[10px] tabular-nums ${
+              className={`text-xs tabular-nums ${
                 analysis.stats.brokenCount > 0 ? 'text-accent font-medium' : 'text-valid'
               }`}
             >
@@ -847,7 +847,7 @@ export function RegulationSuiteDashboard({
             >
               {analysis.stats.isolatedCount}件
             </div>
-            <div className="text-[10px] text-muted">孤立・未連携文書</div>
+            <div className="text-xs text-muted">孤立・未連携文書</div>
           </div>
         </div>
 
@@ -860,7 +860,7 @@ export function RegulationSuiteDashboard({
             <button
               type="button"
               onClick={() => setSelectedSystem('ALL')}
-              className={`px-2 py-1 rounded-control border text-[11px] cursor-pointer whitespace-nowrap tabular-nums ${
+              className={`px-2 py-1 rounded-control border text-xs cursor-pointer whitespace-nowrap tabular-nums ${
                 selectedSystem === 'ALL'
                   ? 'border-primary bg-primary text-primary-foreground font-semibold'
                   : 'border-border bg-background text-foreground hover:border-primary/60'
@@ -873,7 +873,7 @@ export function RegulationSuiteDashboard({
                 key={sys.systemName}
                 type="button"
                 onClick={() => setSelectedSystem(sys.systemName)}
-                className={`px-2 py-1 rounded-control border text-[11px] cursor-pointer whitespace-nowrap tabular-nums ${
+                className={`px-2 py-1 rounded-control border text-xs cursor-pointer whitespace-nowrap tabular-nums ${
                   selectedSystem === sys.systemName
                     ? 'border-primary bg-primary text-primary-foreground font-semibold'
                     : 'border-border bg-background text-foreground hover:border-primary/60'
@@ -915,7 +915,7 @@ export function RegulationSuiteDashboard({
           </div>
 
           {viewMode === 'tree' ? (
-            <div className="inline-flex items-center rounded-control border border-border bg-background p-0.5 text-[11px]">
+            <div className="inline-flex items-center rounded-control border border-border bg-background p-0.5 text-xs">
               {(
                 [
                   { id: 'all', label: 'すべて' },
@@ -938,7 +938,7 @@ export function RegulationSuiteDashboard({
               ))}
             </div>
           ) : (
-            <div className="inline-flex items-center rounded-control border border-border bg-background p-0.5 text-[11px]">
+            <div className="inline-flex items-center rounded-control border border-border bg-background p-0.5 text-xs">
               {(
                 [
                   { id: 'all', label: '全エッジ' },
@@ -1120,7 +1120,7 @@ export function RegulationSuiteDashboard({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-border/50 text-[11px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-border/50 text-xs">
                 <div className="space-y-1">
                   <div className="font-medium text-muted">
                     引用している規程・法令 (
@@ -1233,7 +1233,7 @@ export function RegulationSuiteDashboard({
               <button
                 type="button"
                 onClick={() => setSelectedSystem('ALL')}
-                className={`px-2 py-0.5 rounded-control border text-[11px] cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-0.5 rounded-control border text-xs cursor-pointer whitespace-nowrap ${
                   selectedSystem === 'ALL'
                     ? 'border-primary bg-primary text-primary-foreground font-semibold'
                     : 'border-border bg-background text-foreground'
@@ -1246,7 +1246,7 @@ export function RegulationSuiteDashboard({
                   key={sysName}
                   type="button"
                   onClick={() => setSelectedSystem(sysName)}
-                  className={`px-2 py-0.5 rounded-control border text-[11px] cursor-pointer whitespace-nowrap ${
+                  className={`px-2 py-0.5 rounded-control border text-xs cursor-pointer whitespace-nowrap ${
                     selectedSystem === sysName
                       ? 'border-primary bg-primary text-primary-foreground font-semibold'
                       : 'border-border bg-background text-foreground'

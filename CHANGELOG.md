@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- 全シード規程の AKN 3.0 / 3.1 出力を `tests/golden/` と比較するゴールデンテスト(`tests/akn-golden.test.mjs`)を追加した。リファクタリング時の出力不変を担保する(意図的な変更時のみ `UPDATE_GOLDEN=1 npm test`)。
+- 再設計の基礎資料(`docs/`)と `CLAUDE.md` を追加した。
 - Akoma Ntoso 3.0 / 3.1 XML の安全インポート（往復変換基盤）を追加し、`<!DOCTYPE`/`<!ENTITY` を拒否したうえで未対応標準要素・外部名前空間要素を破棄せず `preservedXmlFragments` へ保持し、取込前の検証プレビューを表示するようにした。
 - 公開出力スタジオに「全件バックアップ保存」を追加し、「規程を追加・取込」から単体 JSON および全件バックアップ JSON の両方を復元できるようにした。
 - 今後の段階的改善計画（Phase 2 以降の仕様およびピアレビュー P3 拡張検討事項）をリポジトリ直下の `IMPROVEMENT_PLAN.md` として記録した。
@@ -15,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - 外部依存を増やさずに Node.js 22 標準テストランナー（`node --test` / `npm test`）で実行できる Phase 1 受入テストスイート（`schemaVersion` 移行・将来版拒否・各階層の再帰深度制限・混合コンテンツ空白保持・未対応 XML 往復変換・AKN 3.0/3.1 互換プロファイル検証）を追加した。
 
 ### Changed
+- **[UI]** 画面全体の最小文字サイズを12px(`text-xs`)へ統一し、`text-[10px]`/`text-[11px]` を廃止した(可読性改善。再設計計画 段階A)。
 - **[Data compatibility]** `LegalDocument` に `schemaVersion`（現在値 `2`）および Phase 2 以降のガバナンスデータ基盤型・`preservedXmlFragments` を追加し、起動時の非破壊自動マイグレーションと `localStorage` 破損時の退避保護・復旧バナーを実装した（既存 v1 データは起動時・JSON読込時に自動で v2 互換へ補完される）。
 - **[Data compatibility]** 現行より新しい `schemaVersion`（`> 2`）の JSON・改版スナップショットについてダウングレードによるデータ損失を防ぐため読み込みを明示拒否し、`validateLegalDocument()` による構造検証を実装した。
 - **[AKN output]** UI および内部バージョン表記を `AKN 3.1 (Core v2.0 プロファイル)` / `AKN 3.0 (Core v1.0 プロファイル)` へ統一し、旧 `<regulation>` 表記を撤去、`schemaVersion` や `preservedXmlFragments` を `<proprietary>` へ出力するようにした。
