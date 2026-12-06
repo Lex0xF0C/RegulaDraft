@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **[UI]** 条文執筆画面の右ペインに「検証」タブを追加し、③へ移動せずに、ミス防止検査(相対参照・括弧・重複文字・読替元など)の確認とワンクリック/一括修正、該当条へのジャンプを行えるようにした。
 - 全シード規程の AKN 3.0 / 3.1 出力を `tests/golden/` と比較するゴールデンテスト(`tests/akn-golden.test.mjs`)を追加した。リファクタリング時の出力不変を担保する(意図的な変更時のみ `UPDATE_GOLDEN=1 npm test`)。
 - 再設計の基礎資料(`docs/`)と `CLAUDE.md` を追加した。
 - Akoma Ntoso 3.0 / 3.1 XML の安全インポート（往復変換基盤）を追加し、`<!DOCTYPE`/`<!ENTITY` を拒否したうえで未対応標準要素・外部名前空間要素を破棄せず `preservedXmlFragments` へ保持し、取込前の検証プレビューを表示するようにした。

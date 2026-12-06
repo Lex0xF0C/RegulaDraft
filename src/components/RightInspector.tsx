@@ -37,10 +37,16 @@ import {
 } from '../utils/numbering';
 import { runDocumentAudit } from '../utils/xmlAudit';
 import { runClbAudit } from '../utils/clbAdvisor';
-import { runMistakePreventionAudit } from '../utils/mistakePrevention';
 import { Button, Field, Surface, inputClassName, selectClassName } from './ui';
+import {
+  applyPreventionFixToDocument,
+  batchApplyPreventionFixes,
+  runMistakePreventionAudit,
+  type PreventionIssue,
+} from '../utils/mistakePrevention';
+import { MistakePreventionPanel } from './MistakePreventionPanel';
 
-type InspectorTab = 'preview' | 'entities' | 'style';
+type InspectorTab = 'preview' | 'validation' | 'entities' | 'style';
 
 interface RightInspectorProps {
   doc: LegalDocument;
@@ -170,6 +176,14 @@ export function RightInspector({
   onGoToReview,
 }: RightInspectorProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('preview');
+  const handleApplyPreventionFix = (issue: PreventionIssue) => {
+    onChangeDoc((prev) => applyPreventionFixToDocument(prev, issue));
+    onStatus(`ミス防止修正を適用しました: ${issue.title}`);
+  };
+  const handleBatchApplyPrevention = (fixable: PreventionIssue[]) => {
+    onChangeDoc((prev) => batchApplyPreventionFixes(prev, fixable));
+    onStatus(`${fixable.length}件のミス防止候補を一括修正しました。`);
+  };
   const [entityFilter, setEntityFilter] = useState<'all' | EntityKind>('all');
   const [isAddingEntity, setIsAddingEntity] = useState(false);
   const [editingEntityId, setEditingEntityId] = useState<string | null>(null);
@@ -395,6 +409,11 @@ export function RightInspector({
   const tabs: { id: InspectorTab; label: string; badge?: number }[] = [
     { id: 'preview', label: '公布プレビュー' },
     {
+      id: 'validation',
+      label: '検証',
+      badge: preventionAudit.issues.length > 0 ? preventionAudit.issues.length : undefined,
+    },
+    {
       id: 'entities',
       label: '役職・用語定義',
       badge: doc.entities && doc.entities.length > 0 ? doc.entities.length : undefined,
@@ -431,6 +450,24 @@ export function RightInspector({
           );
         })}
       </div>
+
+      {/* Validation Tab: 編集しながら機械検証を確認・ワンクリック修正 */}
+      {activeTab === 'validation' && (
+        <div className="flex-1 min-h-0 overflow-y-auto p-3">
+          <MistakePreventionPanel
+            doc={doc}
+            issues={preventionAudit.issues}
+            relativeRefs={preventionAudit.relativeRefs}
+            xmlProtections={preventionAudit.xmlProtections}
+            onSelectNode={onSelectNode}
+            onApplyFix={handleApplyPreventionFix}
+            onBatchApply={handleBatchApplyPrevention}
+            hideChecklist
+            defaultExpandProtections={false}
+            defaultExpandRelativeMap={false}
+          />
+        </div>
+      )}
 
       {/* Preview Tab */}
       {activeTab === 'preview' && (
