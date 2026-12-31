@@ -17,6 +17,7 @@ UI(components) ─ 状態(store: reducer+selectors) ─ ドメイン(utils: numb
 ## 3. データモデル(追加分。既存 `legal.ts` は後方互換で拡張)
 - `StructureProfile`(JSON): 要素ごとの `allowedChildren`、`numbering`、`deletable`、`required`、`guidance`、`alternatives`。同梱プロファイル(社内規程用)を既定とし、`LegalDocument.profileId` で参照。
 - `Snapshot`: `{ id, docId, kind:'auto'|'saved'|'approved', label, createdAt, parentId, content, approval? }`。自動は編集セッション終了/一定量変更で作成、古い自動は間引き。
+- (実装メモ 2026-12-31: 注釈・承認は別コレクションではなく `LegalDocument.annotations`/`approvals` の任意フィールドとして保持し、版スナップショットには複製しない。型は `src/types/legal.ts`、処理は `src/utils/annotations.ts`。)
 - `Annotation`: `{ id, docId, nodeId, kind:'comment'|'suggestion'|'note', body, patch?, author(自己申告), visibility, status:'open'|'resolved'|'merged'|'rejected', createdAt }`。文書本体と別コレクション。AKN出力時は `<proprietary>` に任意で格納。
 - `ApprovalRecord`: `{ snapshotId, approver(自己申告), at, checklist }`。署名の真正性は保証しない旨をUIに明記。
 - ノードIDを不変の識別子とし、条番号は表示用に導出(既存numbering.tsの方針を維持)。

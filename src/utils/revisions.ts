@@ -14,6 +14,9 @@ export function revisionMark(rev: Pick<DocumentRevision, 'kind'>): string {
 function snapshotOf(source: LegalDocument): LegalDocument {
   const cloned = JSON.parse(JSON.stringify(source)) as LegalDocument;
   delete cloned.revisions;
+  // レビューの注釈・承認は本文の版とは別の層なので、版に複製しない
+  delete cloned.annotations;
+  delete cloned.approvals;
   return cloned;
 }
 

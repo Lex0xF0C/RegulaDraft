@@ -45,8 +45,10 @@ import {
   type PreventionIssue,
 } from '../utils/mistakePrevention';
 import { MistakePreventionPanel } from './MistakePreventionPanel';
+import { ReviewPanel } from './ReviewPanel';
+import { countOpenAnnotations } from '../utils/annotations';
 
-type InspectorTab = 'preview' | 'validation' | 'entities' | 'style';
+type InspectorTab = 'preview' | 'validation' | 'review' | 'entities' | 'style';
 
 interface RightInspectorProps {
   doc: LegalDocument;
@@ -56,6 +58,8 @@ interface RightInspectorProps {
   onChangeDoc: (updater: (prev: LegalDocument) => LegalDocument) => void;
   onStatus: (message: string) => void;
   onGoToReview?: () => void;
+  /** 左のアウトラインで選択中のノードID(レビューの対象条の既定値) */
+  selectedNodeId?: string | null;
 }
 
 function downloadBlob(filename: string, content: string, mimeType: string) {
@@ -174,6 +178,7 @@ export function RightInspector({
   onChangeDoc,
   onStatus,
   onGoToReview,
+  selectedNodeId,
 }: RightInspectorProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('preview');
   const handleApplyPreventionFix = (issue: PreventionIssue) => {
@@ -414,6 +419,11 @@ export function RightInspector({
       badge: preventionAudit.issues.length > 0 ? preventionAudit.issues.length : undefined,
     },
     {
+      id: 'review',
+      label: 'レビュー',
+      badge: countOpenAnnotations(doc) > 0 ? countOpenAnnotations(doc) : undefined,
+    },
+    {
       id: 'entities',
       label: '役職・用語定義',
       badge: doc.entities && doc.entities.length > 0 ? doc.entities.length : undefined,
@@ -467,6 +477,17 @@ export function RightInspector({
             defaultExpandRelativeMap={false}
           />
         </div>
+      )}
+
+      {activeTab === 'review' && (
+        <ReviewPanel
+          doc={doc}
+          numbers={numbers}
+          selectedNodeId={selectedNodeId ?? null}
+          onChangeDoc={onChangeDoc}
+          onSelectNode={onSelectNode}
+          onStatus={onStatus}
+        />
       )}
 
       {/* Preview Tab */}

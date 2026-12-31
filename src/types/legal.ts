@@ -180,6 +180,55 @@ export interface DocumentRevision {
   snapshot: LegalDocument;
 }
 
+/** レビューでの役割ラベル(認証ではなく自己申告。強制ではなく表示とゲートのための区分)。 */
+export type ReviewRole = 'drafter' | 'reviewer';
+
+export type AnnotationKind = 'comment' | 'suggestion';
+export type AnnotationStatus = 'open' | 'resolved' | 'accepted' | 'rejected';
+
+/** 提案(suggestion)の差し替え内容。本文は変えず、受け入れたときだけ反映する。 */
+export interface AnnotationSuggestion {
+  targetType: 'caption' | 'paragraph' | 'item';
+  targetId: string;
+  /** 提案時点の本文(受け入れ時に現在の本文と照合する) */
+  originalText: string;
+  suggestedText: string;
+}
+
+/**
+ * コメント・提案。本文(provisions)とは別の層で、条のID(nodeId)に紐付く。
+ * LEOS の「注釈は本文の外に置く」「提案と変更追跡は別物」に倣う。
+ */
+export interface Annotation {
+  id: string;
+  /** 紐付け先の条ID */
+  nodeId: string;
+  /** 表示用の条ラベル(提案時点。番号が変わっても読めるように保持) */
+  nodeLabel?: string;
+  kind: AnnotationKind;
+  body: string;
+  suggestion?: AnnotationSuggestion;
+  authorName: string;
+  authorRole: ReviewRole;
+  status: AnnotationStatus;
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
+/** 承認記録(自己申告。署名の真正性は保証しない)。承認時点の版を節目として保存する。 */
+export interface ApprovalRecord {
+  id: string;
+  approverName: string;
+  approverRole: ReviewRole;
+  at: string;
+  note?: string;
+  /** 承認時点の版(DocumentRevision.id) */
+  revisionId: string;
+  /** 承認時点の未解決コメント数 */
+  openAnnotationsAtApproval: number;
+}
+
 export type DocumentLifecycleStatus = 'active' | 'under_revision' | 'repealed';
 
 export const CURRENT_SCHEMA_VERSION = 2;
@@ -406,6 +455,8 @@ export interface LegalDocument {
   appendices: AppendixTable[];
   citations?: CustomCitationLink[];  // 手動引用リンク定義
   revisions?: DocumentRevision[];    // 版管理スナップショット履歴
+  annotations?: Annotation[];        // レビューのコメント・提案(本文とは別の層。任意)
+  approvals?: ApprovalRecord[];      // 承認記録(任意)
   entities?: DefinedEntity[];        // 用語・役職・組織・概念の定義台帳 (AKN 3.1 TLCRole/TLCTerm)
   status?: DocumentLifecycleStatus;  // 現行・改正中・廃止 (AKN 3.1 lifecycle)
   regulationSystem?: string;         // 規程系統・体系名（例: 情報セキュリティ（ISMS）、人事・労務、DX・AIガバナンス）

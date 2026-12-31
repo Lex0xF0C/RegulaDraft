@@ -39,6 +39,7 @@ import {
   MistakePreventionPanel,
   loadChecklistState,
 } from './MistakePreventionPanel';
+import { countOpenAnnotations } from '../utils/annotations';
 import { Button, Surface } from './ui';
 
 interface ReviewGateViewProps {
@@ -188,6 +189,18 @@ export function ReviewGateView({
                 {checkedCount} / {RELEASE_CHECKLIST_ITEMS.length} 完了
               </div>
             </div>
+          </div>
+          {/* レビュー(コメント・提案・承認)の確定ゲート表示 */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs rounded-control border border-border bg-background px-3 py-2">
+            <span className={countOpenAnnotations(doc) > 0 ? 'text-accent font-medium' : 'text-valid font-medium'}>
+              {countOpenAnnotations(doc) > 0
+                ? `未解決のコメント・提案が ${countOpenAnnotations(doc)}件あります(執筆画面の右ペイン「レビュー」で処理できます)`
+                : '未解決のコメント・提案はありません'}
+            </span>
+            <span className="text-muted">
+              承認記録: {(doc.approvals ?? []).length}件
+              {(doc.approvals ?? [])[0] ? `(最新: ${(doc.approvals ?? [])[0].approverName} ${(doc.approvals ?? [])[0].at.slice(0, 10)})` : ''}
+            </span>
           </div>
         </Surface>
 

@@ -166,6 +166,8 @@ export function useDocumentStore(initialState: InitialLoadResult) {
   const createDocumentSnapshot = (source: LegalDocument): LegalDocument => {
     const cloned = JSON.parse(JSON.stringify(source)) as LegalDocument;
     delete cloned.revisions;
+    delete cloned.annotations;
+    delete cloned.approvals;
     return cloned;
   };
 
@@ -203,6 +205,9 @@ export function useDocumentStore(initialState: InitialLoadResult) {
       return {
         ...restoredDoc,
         id: prev.id,
+        // 注釈・承認は版の復元で失わない(別の層)
+        annotations: prev.annotations,
+        approvals: prev.approvals,
         revisions: [autoSnapshot, ...(prev.revisions || [])],
         updatedAt: new Date().toISOString(),
       };

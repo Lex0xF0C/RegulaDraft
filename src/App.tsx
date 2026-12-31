@@ -635,6 +635,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
                 onChangeDoc={updateActiveDoc}
                 onStatus={announce}
                 onGoToReview={() => setOverlay('review')}
+                selectedNodeId={selectedNodeId}
               />
             </div>
           </div>
