@@ -305,6 +305,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
       revisionName: baselineName,
       createdAt: new Date().toISOString(),
       note: '改正作業開始時に自動保存された現行基準版',
+      kind: 'milestone',
       snapshot: createDocumentSnapshot(activeDoc),
     };
     updateActiveDoc((prev) => ({
@@ -330,6 +331,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
         revisionName: finalizedName,
         createdAt: new Date().toISOString(),
         note: '改正作業を確定し現行規程化',
+        kind: 'milestone',
         snapshot: createDocumentSnapshot(nextDoc),
       };
       return {

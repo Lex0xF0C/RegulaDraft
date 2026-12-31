@@ -4,6 +4,13 @@ import type { DocumentRevision, LegalDocument } from '../types/legal';
 export const AUTO_SNAPSHOT_INTERVAL_MIN = 30;
 export const AUTO_SNAPSHOT_MAX = 8;
 
+/** 版の種別の表示印。自動=なし、明示=★、節目(milestone)=◆。 */
+export function revisionMark(rev: Pick<DocumentRevision, 'kind'>): string {
+  if (rev.kind === 'auto') return '';
+  if (rev.kind === 'milestone') return '◆ ';
+  return '★ ';
+}
+
 function snapshotOf(source: LegalDocument): LegalDocument {
   const cloned = JSON.parse(JSON.stringify(source)) as LegalDocument;
   delete cloned.revisions;

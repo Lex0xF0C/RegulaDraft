@@ -172,7 +172,11 @@ export interface DocumentRevision {
   revisionName: string;    // e.g. "初版 (制定時)", "第2版 (テレワーク特命改定)"
   createdAt: string;       // ISO Timestamp
   note?: string;           // 改定理由・審議情報
-  kind?: 'auto' | 'manual'; // 自動スナップショットは 'auto'(未指定は手動扱い)
+  /**
+   * 'auto'=自動(LEOSの自動minor版)、'manual'=明示保存(コメント付きmajor版)、
+   * 'milestone'=手続き上の節目(改正開始時の現行基準・改正確定。LEOSのmilestone)。未指定は手動扱い。
+   */
+  kind?: 'auto' | 'manual' | 'milestone';
   snapshot: LegalDocument;
 }
 
@@ -220,6 +224,10 @@ export interface XmlImportReport {
   restorableFragmentsCount?: number;
   metadataFallbackFragmentsCount?: number;
   preservedInlineCount?: number;
+  /** 変更追跡(<ins>/<del>)を含む本文の数 */
+  trackedChangeCount?: number;
+  /** 改正指示(<mod>/<quotedStructure>/<quotedText>)を含む本文の数 */
+  amendmentMarkupCount?: number;
   warnings: string[];
   schemaIssues?: XmlValidationIssue[];
 }

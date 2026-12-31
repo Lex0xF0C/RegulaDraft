@@ -23,6 +23,7 @@ import {
   computeDocumentDiff,
 } from '../utils/diffComparator';
 import { computeDocumentNumbers, flattenArticles } from '../utils/numbering';
+import { revisionMark } from '../utils/revisions';
 import { Button, inputClassName } from './ui';
 
 export interface RevisionDiffWorkspaceProps {
@@ -325,7 +326,7 @@ export function RevisionDiffWorkspace({
               >
                 {revisions.map((rev) => (
                   <option key={rev.id} value={rev.id}>
-                    {rev.kind === 'auto' ? '' : '★ '}{rev.revisionName}（{new Date(rev.createdAt).toLocaleDateString('ja-JP')}）
+                    {revisionMark(rev)}{rev.revisionName}（{new Date(rev.createdAt).toLocaleDateString('ja-JP')}）
                   </option>
                 ))}
               </select>

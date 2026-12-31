@@ -59,3 +59,16 @@ describe('applyAutoSnapshot(自動スナップショット)', () => {
     assert.ok(d.revisions.some((r) => r.id === 'keep'));
   });
 });
+
+describe('revisionMark(版種別の表示印)', () => {
+  it('自動=なし、明示=★、節目=◆。節目は自動版の間引きで消えない', () => {
+    assert.equal(rev.revisionMark({ kind: 'auto' }), '');
+    assert.equal(rev.revisionMark({ kind: 'manual' }), '★ ');
+    assert.equal(rev.revisionMark({}), '★ ');
+    assert.equal(rev.revisionMark({ kind: 'milestone' }), '◆ ');
+    const prev = base({ revisions: [{ id: 'm', kind: 'milestone', createdAt: '2020-01-01T00:00:00Z', revisionName: 'm', snapshot: {} }] });
+    const next = { ...prev, updatedAt: '2026-01-02T00:00:00.000Z' };
+    const out = rev.applyAutoSnapshot(prev, next, new Date('2026-01-02T10:00:00'));
+    assert.ok(out.revisions.some((r) => r.id === 'm'));
+  });
+});

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **[Data compatibility]** 版の種別に `milestone`(手続き上の節目)を追加した(LEOS の自動/保存/milestone の3段階に対応)。改正開始時の現行基準版と改正確定版を節目として保存し、版選択で ◆ を付けて区別する。任意フィールドのため既存データは無変更で互換。
+- **[AKN import]** AKN取込時に、変更追跡 `<ins>`/`<del>` と改正指示 `<mod>`/`<quotedStructure>`/`<quotedText>` を検出して警告し(`XmlImportReport.trackedChangeCount`/`amendmentMarkupCount`)、`<del>` を編集用本文から除くようにした。未編集なら再出力で構造を保全し、編集した場合は構造が文章に置き換わることを明示する。出力XML(既存シード)は不変。
+- LEOS・AKN4EU 講義録の知見と現在の実装の突き合わせ(`docs/06-leos-akn4eu-insights.md`)を追加し、計画 F・G の受入基準へ反映した。05 の変更追跡の記述(softaction)を訂正した。
 - **[UI]** 条文執筆・精査画面のヘッダに「版・比較」ボタンを追加し、画面遷移せずに版履歴・スナップショット保存・復元・任意の版との新旧対照(差分)をダイアログで開けるようにした(執筆画面の「新旧対照表を確認」も同ダイアログを開く)。
 - **[Data compatibility]** 版管理に自動スナップショットを追加した。編集時、前回の自動保存から30分以上経っていれば「編集直前の状態」を自動版(`DocumentRevision.kind='auto'`、任意フィールドのため既存データは無変更で互換)として履歴に追加し、自動版は最大8件で古いものから間引く(手動版は保持)。新旧対照の比較元に選べ、手動版には ★ を付けて区別する。純関数 `utils/revisions.ts` と単体テストを追加した。
 - **[UI]** 条文執筆画面の右ペインに「検証」タブを追加し、③へ移動せずに、ミス防止検査(相対参照・括弧・重複文字・読替元など)の確認とワンクリック/一括修正、該当条へのジャンプを行えるようにした。

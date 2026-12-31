@@ -24,7 +24,7 @@
 - **構造設定(structure_01.xml)**: 文書要素(tocItem)ごとに root / draggable / childrenAllowed / deletable / editable / numberingType / expandedByDefault 等の属性を宣言し、`tocRules` で「どの要素の下にどの要素を置けるか」を定義。さらに `numberingConfigs`(番号書式)を持つ。つまり**構造・番号・編集可否が全てデータ駆動**。テンプレートごとのCONF.jsonから `structure` 名で参照し、`guidance`(「[where necessary]」等の記入ガイド)と `alternatives`(選択肢文)も同JSONで持つ。
 - **版番号**: `milestone.major.minor`(例 1.7.50)。ユーザー/システムの変更ごとに自動でminor版、意味のある時点で「この版を保存」(コメント付きmajor)、さらに提出時点を示すmilestone(タイトル選択式)。版比較は2版をチェックして選ぶと追加=緑、削除=赤取消線。
 - **同時編集の制御**: リアルタイム共同編集ではなく、`CoEditionService` が「誰がどの文書のどの要素を編集中か」を記録して条項単位でロック表示する方式。編集は要素単位のブロック編集で、Save / Save Close / Close の3操作。
-- **変更追跡**: XML上に `leos:softaction`(追加/削除/移動)、`softuser`、`softdate`、`leos:editable`、`leos:origin`(出所)等の独自属性を付与して表現。提案(suggestion)は注釈サービス側に持ち、author/contributorだけがマージ可能(reviewerはコメント・提案のみ)。
+- **変更追跡**(2026-12-31訂正: 本文の変更追跡は AKN の `ins`/`del` + `leos:action`/`uid`/`title`。以下の `softaction` 系は Fork&Merge の写し側。詳細は06): XML上に `leos:softaction`(追加/削除/移動)、`softuser`、`softdate`、`leos:editable`、`leos:origin`(出所)等の独自属性を付与して表現。提案(suggestion)は注釈サービス側に持ち、author/contributorだけがマージ可能(reviewerはコメント・提案のみ)。
 - **役割**: 文書単位のcollaborator(author / contributor / reviewer)とアプリ全体の役割(admin / support)の2系統。権限は設定ファイルで役割→権限に対応付け。
 - **注釈**: ハイライト、ページノート、コメント、提案。公開範囲は「Collaboratorsに投稿 / 自分のみ」を選択。
 - **番号の自動採番**: 条・前文項目・上位区分の保存時に一括再採番(`renumberAfterTocSave`)。DOM直接処理で大文書の再パースを避ける工夫。内部参照も差分処理で追従。

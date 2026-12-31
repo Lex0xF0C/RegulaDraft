@@ -154,9 +154,34 @@ function parseBranchFromEid(eid: string | null, marker: 'art_' | 'item_' | Conta
   return { isBranch: false };
 }
 
+/** インポート時の集計(インライン保持・変更追跡・改正指示)。 */
+interface ImportStats {
+  preservedInlineCount: number;
+  /** 変更追跡 <ins>/<del> を含む本文の数(LEOS の変更追跡と同じ AKN 要素)。 */
+  trackedChangeCount: number;
+  /** 改正指示 <mod>/<quotedStructure>/<quotedText> を含む本文の数。 */
+  amendmentMarkupCount: number;
+}
+
+const TRACKED_DELETE = 'del';
+const TRACKED_TAGS = new Set(['ins', 'del']);
+const AMENDMENT_TAGS = new Set(['mod', 'quotedStructure', 'quotedText']);
+
+function hasInlineLocalName(nodes: InlineXmlNode[], names: Set<string>): boolean {
+  return nodes.some((n) => n.kind === 'element' && (names.has(n.localName) || hasInlineLocalName(n.children, names)));
+}
+
+/**
+ * 編集用の本文テキスト。変更追跡の削除(<del>)は「受け入れ後」の文章に含めない。
+ * 元の <ins>/<del> 構造は inlineNodes に残り、本文を編集しない限りそのまま再出力される。
+ */
 function collectInlineNodesPlainText(nodes: InlineXmlNode[]): string {
   return nodes
-    .map((n) => (n.kind === 'text' ? n.text : collectInlineNodesPlainText(n.children)))
+    .map((n) => {
+      if (n.kind === 'text') return n.text;
+      if (n.localName === TRACKED_DELETE) return '';
+      return collectInlineNodesPlainText(n.children);
+    })
     .join('');
 }
 
@@ -238,6 +263,8 @@ function extractInlineTextAndNodes(
   inlineNodes?: InlineXmlNode[];
   inlineSnapshotText?: string;
   hasInlineElements: boolean;
+  hasTrackedChanges?: boolean;
+  hasAmendmentMarkup?: boolean;
 } {
   if (!containerEl) {
     return { text: '', hasInlineElements: false };
@@ -256,13 +283,15 @@ function extractInlineTextAndNodes(
     inlineNodes: nodes,
     inlineSnapshotText: plainText,
     hasInlineElements: true,
+    hasTrackedChanges: hasInlineLocalName(nodes, TRACKED_TAGS),
+    hasAmendmentMarkup: hasInlineLocalName(nodes, AMENDMENT_TAGS),
   };
 }
 
 function parseBlockListItems(
   listEl: Element,
   aknNs: string,
-  stats: { preservedInlineCount: number },
+  stats: ImportStats,
   warnings: string[]
 ): ItemNode[] {
   const itemEls = getDirectChildrenByAknName(listEl, 'item', aknNs);
@@ -298,6 +327,8 @@ function parseBlockListItems(
 
     if (!isDeleted && extracted.hasInlineElements) {
       stats.preservedInlineCount += 1;
+      if (extracted.hasTrackedChanges) stats.trackedChangeCount += 1;
+      if (extracted.hasAmendmentMarkup) stats.amendmentMarkupCount += 1;
     }
 
     const nestedBlockList =
@@ -330,7 +361,7 @@ function parseParagraphElement(
   paraEl: Element,
   aknNs: string,
   preserved: PreservedXmlFragment[],
-  stats: { preservedInlineCount: number },
+  stats: ImportStats,
   warnings: string[]
 ): ParagraphNode {
   const paraEid = paraEl.getAttribute('eId') || undefined;
@@ -402,6 +433,8 @@ function parseParagraphElement(
   const isEffectiveDeleted = isDeleted && extracted.text === '削除';
   if (!isEffectiveDeleted && extracted.hasInlineElements) {
     stats.preservedInlineCount += 1;
+    if (extracted.hasTrackedChanges) stats.trackedChangeCount += 1;
+    if (extracted.hasAmendmentMarkup) stats.amendmentMarkupCount += 1;
   }
 
   return {
@@ -427,7 +460,7 @@ function parseArticleElement(
   artEl: Element,
   aknNs: string,
   preserved: PreservedXmlFragment[],
-  stats: { preservedInlineCount: number },
+  stats: ImportStats,
   warnings: string[],
   eidToNodeId: Map<string, string>
 ): ArticleNode {
@@ -957,7 +990,7 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
   const appendices: AppendixTable[] = [];
   let importedArticlesCount = 0;
   let importedContainersCount = 0;
-  const stats = { preservedInlineCount: 0 };
+  const stats: ImportStats = { preservedInlineCount: 0, trackedChangeCount: 0, amendmentMarkupCount: 0 };
 
   const parseContainerChild = (
     el: Element,
@@ -1264,6 +1297,17 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
   ).length;
   const metadataFallbackFragmentsCount = preserved.length - restorableFragmentsCount;
 
+  if (stats.trackedChangeCount > 0) {
+    warnings.push(
+      `変更追跡 <ins>/<del> を含む本文が ${stats.trackedChangeCount} 箇所あります。編集画面には削除分を除いた(受け入れ後の)文章を表示します。本文を編集すると、その箇所の変更追跡の記録(誰がいつ変えたか)は失われます。`
+    );
+  }
+  if (stats.amendmentMarkupCount > 0) {
+    warnings.push(
+      `改正指示 <mod>/<quotedStructure>/<quotedText> を含む本文が ${stats.amendmentMarkupCount} 箇所あります。RegulaDraft は改正指示を構造として編集できません(対応外)。未編集であればそのまま再出力しますが、編集すると構造は文章に置き換わります。`
+    );
+  }
+
   const report: XmlImportReport = {
     importedAt: new Date().toISOString(),
     sourceFormat: detectedTargetVersion === '3.1' ? 'akn_3_1' : 'akn_3_0',
@@ -1276,6 +1320,8 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
     restorableFragmentsCount,
     metadataFallbackFragmentsCount,
     preservedInlineCount: stats.preservedInlineCount,
+    trackedChangeCount: stats.trackedChangeCount,
+    amendmentMarkupCount: stats.amendmentMarkupCount,
     warnings,
     schemaIssues: validation.issues,
   };

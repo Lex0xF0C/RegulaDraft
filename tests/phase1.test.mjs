@@ -780,3 +780,44 @@ describe('Phase 1: Akoma Ntoso インポート・往復変換・3.0/3.1 プロ�
     assert.throws(() => xmlIn.parseAkomaNtosoXmlToDocument(unknownVerXml), /非対応/);
   });
 });
+
+describe('LEOS/AKN4EU 知見: 改正指示(mod)・変更追跡(ins/del)の往復保全', () => {
+  const head = `<?xml version="1.0" encoding="UTF-8"?>
+<akomaNtoso xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0" version="3.1" xmlns:leos="urn:eu:europa:ec:leos">
+  <act name="corporate_regulation">
+    <meta>
+      <identification source="#reguladraft">
+        <FRBRWork><FRBRthis value="/akn/jp/regulation/2024-04-01/1/!main"/><FRBRuri value="/akn/jp/regulation/2024-04-01/1"/><FRBRdate date="2024-04-01" name="制定"/><FRBRauthor href="#author"/><FRBRcountry value="jp"/></FRBRWork>
+        <FRBRExpression><FRBRthis value="/akn/jp/regulation/2024-04-01/1/jpn@2024-04-01/!main"/><FRBRuri value="/akn/jp/regulation/2024-04-01/1/jpn@2024-04-01"/><FRBRdate date="2024-04-01" name="施行"/><FRBRauthor href="#reguladraft"/><FRBRlanguage language="jpn"/></FRBRExpression>
+        <FRBRManifestation><FRBRthis value="/akn/jp/regulation/2024-04-01/1/jpn@2024-04-01/main.xml"/><FRBRuri value="/akn/jp/regulation/2024-04-01/1/jpn@2024-04-01/main.xml"/><FRBRdate date="2024-04-01" name="生成"/><FRBRauthor href="#reguladraft"/></FRBRManifestation>
+      </identification>
+      <references source="#reguladraft"><TLCOrganization eId="reguladraft" href="/ontology/org/rd" showAs="RegulaDraft"/><TLCOrganization eId="author" href="/ontology/org/sec" showAs="室"/></references>
+    </meta>
+    <preface><p><docTitle>改正保全検証</docTitle></p></preface>
+    <body eId="body">
+      <article eId="art_1"><num>第一条</num>
+        <paragraph eId="art_1__para_1"><content eId="art_1__para_1__content"><p>年<del leos:action="delete" leos:uid="u1" leos:title="山田 : 2026-12-31T00:00:00Z">二</del><ins leos:action="insert" leos:uid="u1" leos:title="山田 : 2026-12-31T00:00:00Z">三</ins>回報告する。</p></content></paragraph>
+        <paragraph eId="art_1__para_2"><content eId="art_1__para_2__content"><p><mod eId="m1">第三条に次の一号を加える。<quotedStructure startQuote="「" endQuote="」"><point eId="qs_1"><num>(e)</num><content><p>緑地</p></content></point></quotedStructure></mod></p></content></paragraph>
+      </article>
+    </body>
+  </act>
+</akomaNtoso>`;
+  it('変更追跡(ins/del)と改正指示(mod)を検出して警告し、未編集なら再出力で保全する', () => {
+    const { doc, report } = xmlIn.parseAkomaNtosoXmlToDocument(head);
+    // del は「受け入れ後」の文章から除く(二→三)
+    assert.equal(doc.provisions[0].paragraphs[0].content, '年三回報告する。');
+    assert.equal(report.trackedChangeCount, 1);
+    assert.equal(report.amendmentMarkupCount, 1);
+    assert.ok(report.warnings.some((w) => w.includes('変更追跡')));
+    assert.ok(report.warnings.some((w) => w.includes('改正指示')));
+
+    const out = xmlOut.serializeToAkomaNtoso(doc, '3.1');
+    assert.match(out, /<del leos:action="delete" leos:uid="u1"[^>]*>二<\/del><ins leos:action="insert"[^>]*>三<\/ins>/);
+    assert.match(out, /<mod eId="m1">[\s\S]*<quotedStructure startQuote="「" endQuote="」">/);
+
+    // 編集すると追跡構造は文章に置き換わる(警告どおり)
+    doc.provisions[0].paragraphs[0].content = '年四回報告する。';
+    const edited = xmlOut.serializeToAkomaNtoso(doc, '3.1');
+    assert.doesNotMatch(edited, /leos:uid="u1"/);
+  });
+});
