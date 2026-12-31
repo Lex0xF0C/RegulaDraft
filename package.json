@@ -9,13 +9,20 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "node --test tests/phase1.test.mjs tests/akn-golden.test.mjs tests/provision-ops.test.mjs tests/revisions.test.mjs tests/doc-storage.test.mjs tests/article-issues.test.mjs tests/annotations.test.mjs tests/structure-profile.test.mjs"
+    "test": "node --test tests/phase1.test.mjs tests/akn-golden.test.mjs tests/provision-ops.test.mjs tests/revisions.test.mjs tests/doc-storage.test.mjs tests/article-issues.test.mjs tests/annotations.test.mjs tests/structure-profile.test.mjs tests/editor-roundtrip.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "prosemirror-commands": "^1.7.3",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.26.0",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-transform": "^1.14.0",
+    "prosemirror-view": "^1.46.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0"

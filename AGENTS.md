@@ -20,7 +20,7 @@ This file is the shared working agreement for **every AI coding agent** (Google 
 | UI | React + TypeScript |
 | Styling | Tailwind CSS (`@theme` tokens in `src/index.css`) |
 | Icons / motion | lucide-react / motion |
-| Runtime dependencies | Keep to a minimum (currently UI-related only) |
+| Runtime dependencies | Keep to a minimum. UI libraries plus ProseMirror (`prosemirror-*`, MIT; owner-approved 2026-12-31, bundled locally, no CDN). Tiptap is not adopted |
 | Runtime | Node.js 22 (same as CI) |
 
 ### Directory layout
