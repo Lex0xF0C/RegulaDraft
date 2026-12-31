@@ -1,3 +1,4 @@
+import { getStructureProfile } from './structureProfile';
 import {
   type AkomaNtosoValidationSummary,
   type AkomaNtosoVersion,
@@ -937,6 +938,9 @@ export function serializeToAkomaNtoso(
   lines.push(`        <reguladraft:stylePreset>${escapeXml(doc.style.presetId)}</reguladraft:stylePreset>`);
   lines.push(`        <reguladraft:branchStartFrom>${doc.style.branchStartFrom}</reguladraft:branchStartFrom>`);
   lines.push(`        <reguladraft:omitFirstParagraphNum>${doc.style.omitFirstParagraphNum}</reguladraft:omitFirstParagraphNum>`);
+  if (doc.profileId) {
+    lines.push(`        <reguladraft:structureProfile version="${getStructureProfile(doc.profileId).profileVersion}">${escapeXml(doc.profileId)}</reguladraft:structureProfile>`);
+  }
   if (doc.regulationSystem) {
     lines.push(`        <reguladraft:regulationSystem>${escapeXml(doc.regulationSystem)}</reguladraft:regulationSystem>`);
   }

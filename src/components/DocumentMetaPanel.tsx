@@ -8,6 +8,8 @@ import {
   inferDocumentCategory,
   inferRegulationSystem,
 } from '../utils/suiteGraph';
+import { DEFAULT_STRUCTURE_PROFILE_ID, STRUCTURE_PROFILE_LIST } from '../data/structureProfiles';
+import { getStructureProfile } from '../utils/structureProfile';
 import { Button, Field, Surface, inputClassName, selectClassName } from './ui';
 
 interface DocumentMetaPanelProps {
@@ -178,6 +180,29 @@ export function DocumentMetaPanel({
               </Button>
             </div>
             <div className="space-y-3">
+              <Field label="構造プロファイル(区分の入れ子・必須節の規則)">
+                <select
+                  value={doc.profileId ?? DEFAULT_STRUCTURE_PROFILE_ID}
+                  onChange={(e) =>
+                    onChangeDoc((prev) => ({
+                      ...prev,
+                      profileId: e.target.value === DEFAULT_STRUCTURE_PROFILE_ID ? undefined : e.target.value,
+                      updatedAt: new Date().toISOString(),
+                    }))
+                  }
+                  className={selectClassName}
+                >
+                  {STRUCTURE_PROFILE_LIST.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted mt-1">
+                  {getStructureProfile(doc.profileId).description}
+                  プロファイルを変えても本文は変わりません。規則に合わない箇所は「精査・確定」に表示されます。
+                </p>
+              </Field>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="ライフサイクル改廃状態">
               <select

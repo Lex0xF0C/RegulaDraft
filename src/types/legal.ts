@@ -64,6 +64,43 @@ export interface DocumentMeta {
 
 export type ContainerLevel = 'part' | 'chapter' | 'section' | 'subsection' | 'division';
 
+/** 構造プロファイルの必須節(条の見出しで照合、または附則の有無)。 */
+export interface StructureRequiredSection {
+  id: string;
+  label: string;
+  /** 'article': 見出しが captionPatterns のいずれかに一致する条。 'suppl': 附則の有無 */
+  kind: 'article' | 'suppl';
+  /** 見出しに一致させる正規表現(ソース文字列) */
+  captionPatterns?: string[];
+  severity: 'warning' | 'info';
+  /** 記入ガイド(編集中に表示) */
+  guidance: string;
+  /** 標準文案の選択肢(第1項が空のときだけ挿入できる) */
+  alternatives?: string[];
+}
+
+/**
+ * 構造プロファイル: 許される区分の入れ子、必須節、記入ガイド、標準文案を宣言するデータ。
+ * LEOS の構造設定(structure XML)に相当する。コードに直書きせずここに集める。
+ * JSON として保存・差し替え可能な形(関数を含まない)にしている。
+ */
+export interface StructureProfile {
+  id: string;
+  label: string;
+  description: string;
+  /** プロファイル定義の版(文書に記録して、規約が変わったときに追えるようにする) */
+  profileVersion: number;
+  /** 親区分('root'=最上位)の直下に置ける区分 */
+  allowedChildLevels: Record<ContainerLevel | 'root', ContainerLevel[]>;
+  /** 条を直接置ける場所 */
+  articleAllowedIn: (ContainerLevel | 'root')[];
+  /** 区分の入れ子の最大深さ */
+  maxContainerDepth: number;
+  requiredSections: StructureRequiredSection[];
+  /** 推奨する体裁プリセット(参考表示のみ。自動では変えない) */
+  recommendedStylePresetId?: StyleConfig['presetId'];
+}
+
 export type InlineXmlNode =
   | { kind: 'text'; text: string }
   | {
@@ -455,6 +492,7 @@ export interface LegalDocument {
   appendices: AppendixTable[];
   citations?: CustomCitationLink[];  // 手動引用リンク定義
   revisions?: DocumentRevision[];    // 版管理スナップショット履歴
+  profileId?: string;                // 構造プロファイルID(未指定は 'corporate_standard')
   annotations?: Annotation[];        // レビューのコメント・提案(本文とは別の層。任意)
   approvals?: ApprovalRecord[];      // 承認記録(任意)
   entities?: DefinedEntity[];        // 用語・役職・組織・概念の定義台帳 (AKN 3.1 TLCRole/TLCTerm)
@@ -529,7 +567,7 @@ export interface InternalReferenceLink {
 
 export interface AuditCheckItem {
   id: string;
-  category: 'dead_link' | 'orphan_branch' | 'empty_body' | 'term_consistency' | 'compliance_labor' | 'semantic_role';
+  category: 'structure' | 'dead_link' | 'orphan_branch' | 'empty_body' | 'term_consistency' | 'compliance_labor' | 'semantic_role';
   severity: 'error' | 'warning' | 'info';
   title: string;
   description: string;

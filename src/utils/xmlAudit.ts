@@ -1,3 +1,4 @@
+import { auditStructure } from './structureProfile';
 import type {
   ArticleNode,
   ArticleSemanticRole,
@@ -173,6 +174,7 @@ export function runDocumentAudit(
   numbers: Map<string, ComputedNumberInfo>
 ): AuditCheckItem[] {
   const issues: AuditCheckItem[] = [];
+  issues.push(...auditStructure(doc));
   const articles = flattenArticles(doc.provisions);
 
   // 1. 相互参照リンク切れ・削除条文参照の検査 (XML構造化の最大の恩恵)

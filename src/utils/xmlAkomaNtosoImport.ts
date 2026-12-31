@@ -1,3 +1,4 @@
+import { STRUCTURE_PROFILES } from '../data/structureProfiles';
 import {
   type AkomaNtosoVersion,
   type AppendixTable,
@@ -730,6 +731,7 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
   let effDate = today;
   let department = '規程管理部門';
   let status: DocumentLifecycleStatus = 'active';
+  let structureProfileId: string | undefined;
   let regulationSystem: string | undefined;
   let documentCategory: string | undefined;
   let stylePresetId: StyleConfig['presetId'] = 'corporate_standard';
@@ -899,6 +901,8 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
           branchStartFrom = txt === '1' ? 1 : 2;
         } else if (ln === 'omitFirstParagraphNum') {
           omitFirstParagraphNum = txt !== 'false';
+        } else if (ln === 'structureProfile' && txt in STRUCTURE_PROFILES) {
+          structureProfileId = txt;
         } else if (ln === 'regulationSystem' && txt) {
           regulationSystem = txt;
         } else if (ln === 'documentCategory' && txt) {
@@ -1258,6 +1262,7 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
   const doc: LegalDocument = {
     id: makeId('doc'),
     schemaVersion: CURRENT_SCHEMA_VERSION,
+    profileId: structureProfileId,
     meta: {
       title: title || 'Akoma Ntoso 取込文書',
       lawNum,

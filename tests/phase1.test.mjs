@@ -821,3 +821,16 @@ describe('LEOS/AKN4EU 知見: 改正指示(mod)・変更追跡(ins/del)の往復
     assert.doesNotMatch(edited, /leos:uid="u1"/);
   });
 });
+
+describe('構造プロファイルIDの出力・取込', () => {
+  it('profileId がある文書だけ <proprietary> に記録し、往復で復元する(既定は出力不変)', () => {
+    const plain = makeMinimalV2Doc({});
+    assert.doesNotMatch(xmlOut.serializeToAkomaNtoso(plain, '3.1'), /structureProfile/);
+    const doc = makeMinimalV2Doc({ profileId: 'ordinance' });
+    const xml = xmlOut.serializeToAkomaNtoso(doc, '3.1');
+    assert.match(xml, /<reguladraft:structureProfile version="1">ordinance<\/reguladraft:structureProfile>/);
+    const { doc: back } = xmlIn.parseAkomaNtosoXmlToDocument(xml);
+    assert.equal(back.profileId, 'ordinance');
+    assert.equal(back.preservedXmlFragments?.length ?? 0, 0);
+  });
+});
