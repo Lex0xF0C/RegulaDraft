@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronDown, ChevronUp, FileEdit, GitCompare } from 'lucide-react';
+import { CheckCircle2, FileEdit, GitCompare, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { DocumentLifecycleStatus, DocumentMeta, LegalDocument } from '../types/legal';
 import {
@@ -125,17 +125,8 @@ export function DocumentMetaPanel({
             tone="quiet"
             onClick={() => setMetaOpen((v) => !v)}
           >
-            {metaOpen ? (
-              <>
-                <ChevronUp className="w-3.5 h-3.5" />
-                基本情報を閉じる
-              </>
-            ) : (
-              <>
-                <ChevronDown className="w-3.5 h-3.5" />
-                基本情報を編集
-              </>
-            )}
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            規程情報
           </Button>
         </div>
       </div>
@@ -166,8 +157,28 @@ export function DocumentMetaPanel({
       )}
 
       {metaOpen && (
-        <div className="pt-3 border-t border-border/60 space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div
+          className="fixed inset-0 z-40 flex justify-end bg-foreground/20"
+          onClick={() => setMetaOpen(false)}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="規程情報"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setMetaOpen(false);
+            }}
+            className="h-full w-full max-w-2xl overflow-y-auto bg-surface border-l border-border shadow-xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <h2 className="text-base font-semibold text-foreground">規程情報 — {doc.meta.title || '無題'}</h2>
+              <Button size="sm" tone="quiet" autoFocus onClick={() => setMetaOpen(false)}>
+                閉じる（Esc）
+              </Button>
+            </div>
+            <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="ライフサイクル改廃状態">
               <select
                 value={doc.status || 'active'}
@@ -321,7 +332,7 @@ export function DocumentMetaPanel({
               </select>
             </Field>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="法令名・規程名" className="sm:col-span-2">
               <input
                 type="text"
@@ -410,6 +421,8 @@ export function DocumentMetaPanel({
               />
             </Field>
           </div>
+            </div>
+          </aside>
         </div>
       )}
     </Surface>
