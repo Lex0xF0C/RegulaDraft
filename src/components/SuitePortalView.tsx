@@ -276,11 +276,11 @@ export function SuitePortalView({
                 <div className="grid grid-cols-2 gap-2 pt-0.5">
                   <Button size="sm" tone="quiet" onClick={onGoToReview} className="justify-center">
                     <ShieldAlert className="w-3.5 h-3.5 text-primary" />
-                    <span>ミス防止・精査</span>
+                    <span>精査・確定</span>
                   </Button>
                   <Button size="sm" tone="quiet" onClick={onGoToPublish} className="justify-center">
                     <GitCompare className="w-3.5 h-3.5 text-primary" />
-                    <span>新旧対照・出力</span>
+                    <span>出力</span>
                   </Button>
                 </div>
               </div>

@@ -72,7 +72,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
                 1. リンク切れ・削除条文参照の自動検出
               </span>
               <p className="text-muted text-xs mt-0.5">
-                「③ ミス防止・精査」画面により、存在しない条項・項・号への参照、前条・次条・同条のポインタズレ、読替元文言の不一致、括弧閉じ忘れ等を機械的に即時警告します。
+                「精査・確定」ダイアログにより、存在しない条項・項・号への参照、前条・次条・同条のポインタズレ、読替元文言の不一致、括弧閉じ忘れ等を機械的に即時警告します。
               </p>
             </div>
             <div className="p-2 rounded bg-surface border border-border/60">
@@ -99,7 +99,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
                 4. 現行版保持・新旧対照表の自動生成
               </span>
               <p className="text-muted text-xs mt-0.5">
-                「改正を開始」で現行版を自動スナップショット保存し、「④ 新旧対照・出力」画面で新旧対照表（印刷HTML・CSV）・Akoma Ntoso XML（互換プロファイル）を一貫生成します。
+                「改正を開始」で現行版を自動スナップショット保存し、「出力」ダイアログで新旧対照表（印刷HTML・CSV）・Akoma Ntoso XML（互換プロファイル）を一貫生成します。
               </p>
             </div>
           </div>
@@ -107,19 +107,19 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
 
         {/* 実務ワークフロー */}
         <div className="space-y-1.5 p-3 rounded-control border border-border bg-background">
-          <h3 className="font-semibold text-sm text-foreground">4段階ワークフロー（画面遷移に沿って進む手順）</h3>
+          <h3 className="font-semibold text-sm text-foreground">ワークフロー（2つのモード＋作業ダイアログ）</h3>
           <ol className="list-decimal pl-5 space-y-1 text-muted">
             <li>
-              <strong>① 規程一覧・体系</strong>: 体系図と相互参照グラフで関連規程を把握し、「新規規程・下位基準を策定」または「Word・PDFテキストをXML化」「既存規程の改正開始」を選んで執筆画面へ進みます。
+              <strong>文書一覧（モード）</strong>: 体系図と相互参照グラフで関連規程を把握し、「新規規程・下位基準を策定」または「Word・PDFテキストをXML化」「既存規程の改正開始」を選んで執筆画面へ進みます。
             </li>
             <li>
-              <strong>② 条文執筆・改定</strong>: 左アウトライン・中央エディタ・右プレビュー／役職定義／体裁設定の3ペインで、枝番挿入や定義語ハイライトを活用して条文を起案・改定します。
+              <strong>執筆（モード）</strong>: 左アウトライン・中央エディタ・右プレビュー／役職定義／体裁設定の3ペインで、枝番挿入や定義語ハイライトを活用して条文を起案・改定します。
             </li>
             <li>
-              <strong>③ ミス防止・精査</strong>: 左カラムの「機械的検証（ミス防止・作成アシスト・リンク切れ監査）」と、右カラムの「人間側で精査すべき判断チェックリスト・他規程波及確認」を分けて点検します。問題箇所は1クリックで②の該当条文へ戻れます。
+              <strong>精査・確定（ヘッダのボタンから開くダイアログ）</strong>: 左カラムの「機械的検証（ミス防止・作成アシスト・リンク切れ監査）」と、右カラムの「人間側で精査すべき判断チェックリスト・他規程波及確認」を分けて点検します。問題箇所は1クリックで執筆画面の該当条文へ戻れます。
             </li>
             <li>
-              <strong>④ 新旧対照・出力</strong>: 稟議用の新旧対照表（印刷HTML・CSV）、周知用の公布清書、システム連携用の Akoma Ntoso 3.1 XML を出力し、「改正を確定（現行規程化）」で完了します。
+              <strong>出力（ヘッダのボタンから開くダイアログ）</strong>: 稟議用の新旧対照表（印刷HTML・CSV）、周知用の公布清書、システム連携用の Akoma Ntoso 3.1 XML を出力し、「改正を確定（現行規程化）」で完了します。
             </li>
           </ol>
         </div>

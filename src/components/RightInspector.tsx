@@ -1176,7 +1176,7 @@ export function RightInspector({
             </span>
           </div>
           <Button size="sm" tone="primary" onClick={onGoToReview}>
-            <span>③ ミス防止・精査へ進む</span>
+            <span>精査・確定へ進む</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Button>
         </div>

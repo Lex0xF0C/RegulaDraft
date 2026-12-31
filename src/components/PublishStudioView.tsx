@@ -318,7 +318,7 @@ export function PublishStudioView({
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" tone="quiet" onClick={onBackToReview}>
                 <ArrowLeft className="w-3.5 h-3.5" />
-                ③ ミス防止・精査に戻る
+                精査・確定に戻る
               </Button>
               {doc.status === 'under_revision' ? (
                 <Button size="sm" tone="primary" onClick={onFinalizeRevision}>

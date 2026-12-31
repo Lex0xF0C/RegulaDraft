@@ -149,10 +149,10 @@ export function ReviewGateView({
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" tone="quiet" onClick={onBackToEdit}>
                 <ArrowLeft className="w-3.5 h-3.5" />
-                ② 条文執筆に戻って修正
+                執筆に戻って修正
               </Button>
               <Button size="sm" tone="primary" onClick={onProceedToPublish}>
-                <span>④ 新旧対照・公開出力へ進む</span>
+                <span>出力へ進む</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             </div>

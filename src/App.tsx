@@ -46,7 +46,9 @@ import { computeDocumentNumbers } from './utils/numbering';
 import { buildSuiteBackupPayload, migrateDocument, migrateDocumentCollection } from './utils/migration';
 import { runDocumentAudit } from './utils/xmlAudit';
 
-type AppScreen = 'suite' | 'edit' | 'review' | 'publish';
+type AppScreen = 'suite' | 'edit';
+/** 精査・確定(旧③)と出力(旧④)は画面遷移ではなく、重ねて開く作業ダイアログ。 */
+type WorkOverlay = 'review' | 'publish' | null;
 
 export default function App() {
   const [initialState, setInitialState] = useState<InitialLoadResult | null>(null);
@@ -90,6 +92,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
     handleFinalizeRevision,
   } = useDocumentStore(initialState);
   const [activeScreen, setActiveScreen] = useState<AppScreen>('suite');
+  const [overlay, setOverlay] = useState<WorkOverlay>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<'outline' | 'editor' | 'inspector'>('editor');
   const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -302,7 +305,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
             type="button"
             onClick={() => setActiveScreen('suite')}
             className="flex items-center gap-2 shrink-0 cursor-pointer text-left hover:opacity-85 transition-opacity"
-            title="① 規程一覧・体系ポータルへ戻る"
+            title="文書一覧へ戻る"
           >
             <Scale className="w-5 h-5 text-primary" />
             <span className="text-base font-semibold tracking-tight text-foreground">
@@ -363,7 +366,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
               {statusMessage}
             </span>
           )}
-          {(activeScreen === 'edit' || activeScreen === 'review') && (
+          {(activeScreen === 'edit' || overlay === 'review') && (
             <Button
               size="sm"
               tone="quiet"
@@ -429,127 +432,80 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
         </div>
       </header>
 
-      {/* 4-Stage Workflow Stepper */}
+      {/* 2モード + 状態表示 + 作業ダイアログ(精査・確定 / 出力) */}
       <nav
-        aria-label="作業ステージ切替"
-        className="shrink-0 border-b border-border bg-surface/80 px-3 sm:px-4 py-1.5 flex items-center gap-1 overflow-x-auto"
+        aria-label="作業モード切替"
+        className="shrink-0 border-b border-border bg-surface/80 px-3 sm:px-4 py-1.5 flex flex-wrap items-center gap-2"
       >
         {(
           [
-            {
-              id: 'suite' as const,
-              step: '1',
-              label: '規程一覧・体系',
-              desc: '全体俯瞰・新規/取込',
-              icon: Layers,
-            },
-            {
-              id: 'edit' as const,
-              step: '2',
-              label: '条文執筆・改定',
-              desc: '条項編集・定義語・プレビュー',
-              icon: PenLine,
-            },
-            {
-              id: 'review' as const,
-              step: '3',
-              label: 'ミス防止・精査',
-              desc: '機械検証・人の判断チェック',
-              icon: ShieldAlert,
-            },
-            {
-              id: 'publish' as const,
-              step: '4',
-              label: '新旧対照・出力',
-              desc: '対照表・清書・AKN XML',
-              icon: GitCompare,
-            },
+            { id: 'suite' as const, label: '文書一覧', icon: Layers },
+            { id: 'edit' as const, label: '執筆', icon: PenLine },
           ]
-        ).map((item, idx) => {
+        ).map((item) => {
           const Icon = item.icon;
           const isActive = activeScreen === item.id;
           return (
-            <div key={item.id} className="flex items-center gap-1 shrink-0">
-              {idx > 0 && (
-                <ChevronRight className="w-3.5 h-3.5 text-muted/60 shrink-0 hidden sm:block" />
-              )}
-              <button
-                type="button"
-                aria-current={isActive ? 'step' : undefined}
-                onClick={() => setActiveScreen(item.id)}
-                className={`px-2.5 py-1.5 rounded-control text-xs transition-colors cursor-pointer flex items-center gap-1.5 border ${
-                  isActive
-                    ? 'bg-primary text-primary-foreground border-primary font-semibold'
-                    : 'bg-background/60 text-muted border-transparent hover:text-foreground hover:border-border'
-                }`}
-              >
-                <span
-                  className={`w-4 h-4 rounded-control text-xs font-semibold tabular-nums inline-flex items-center justify-center ${
-                    isActive
-                      ? 'bg-primary-foreground/20 text-primary-foreground'
-                      : 'bg-surface border border-border text-foreground'
-                  }`}
-                >
-                  {item.step}
-                </span>
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="whitespace-nowrap">{item.label}</span>
-                <span
-                  className={`hidden xl:inline text-xs font-normal ${
-                    isActive ? 'text-primary-foreground/80' : 'text-muted'
-                  }`}
-                >
-                  — {item.desc}
-                </span>
-
-                {/* Dynamic Contextual Badges */}
-                {item.id === 'edit' && activeDoc.status === 'under_revision' && (
-                  <span
-                    className={`text-xs px-1.5 py-0 rounded-control font-semibold ${
-                      isActive
-                        ? 'bg-primary-foreground/20 text-primary-foreground'
-                        : 'bg-accent/15 text-accent'
-                    }`}
-                  >
-                    改正中
-                  </span>
-                )}
-                {item.id === 'review' && (
-                  reviewAlertCount > 0 ? (
-                    <span
-                      className={`text-xs px-1.5 py-0 rounded-control font-semibold tabular-nums ${
-                        isActive
-                          ? 'bg-primary-foreground/20 text-primary-foreground'
-                          : 'bg-accent text-primary-foreground'
-                      }`}
-                    >
-                      {reviewAlertCount}
-                    </span>
-                  ) : (
-                    <CheckCircle2
-                      className={`w-3.5 h-3.5 ${
-                        isActive ? 'text-primary-foreground' : 'text-valid'
-                      }`}
-                    />
-                  )
-                )}
-                {item.id === 'publish' &&
-                  activeDoc.revisions &&
-                  activeDoc.revisions.length > 0 && (
-                    <span
-                      className={`text-xs px-1.5 py-0 rounded-control font-mono tabular-nums ${
-                        isActive
-                          ? 'bg-primary-foreground/20 text-primary-foreground'
-                          : 'bg-primary/10 text-primary'
-                      }`}
-                    >
-                      {activeDoc.revisions.length}
-                    </span>
-                  )}
-              </button>
-            </div>
+            <button
+              key={item.id}
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => {
+                setOverlay(null);
+                setActiveScreen(item.id);
+              }}
+              className={`px-3 py-1.5 rounded-control text-sm transition-colors cursor-pointer flex items-center gap-1.5 border ${
+                isActive
+                  ? 'bg-primary text-primary-foreground border-primary font-semibold'
+                  : 'bg-background/60 text-muted border-transparent hover:text-foreground hover:border-border'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              {item.label}
+            </button>
           );
         })}
+
+        <span
+          className={`ml-2 text-xs px-2 py-1 rounded-control font-semibold border ${
+            activeDoc.status === 'under_revision'
+              ? 'bg-accent/15 text-accent border-accent/30'
+              : activeDoc.status === 'repealed'
+                ? 'bg-background text-muted border-border'
+                : 'bg-valid/10 text-valid border-valid/30'
+          }`}
+          title="この規程の状態(改正を開始すると「改正中」、確定すると「現行」に戻ります)"
+        >
+          {activeDoc.status === 'under_revision' ? '改正中' : activeDoc.status === 'repealed' ? '廃止' : '現行'}
+        </span>
+
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            size="sm"
+            tone={overlay === 'review' ? 'primary' : 'quiet'}
+            onClick={() => setOverlay('review')}
+            title="機械検証と人の判断チェック(旧③ ミス防止・精査)"
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            精査・確定
+            {reviewAlertCount > 0 ? (
+              <span className="text-xs px-1.5 rounded-control font-semibold tabular-nums bg-accent text-primary-foreground">
+                {reviewAlertCount}
+              </span>
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5 text-valid" />
+            )}
+          </Button>
+          <Button
+            size="sm"
+            tone={overlay === 'publish' ? 'primary' : 'quiet'}
+            onClick={() => setOverlay('publish')}
+            title="新旧対照表・清書印刷・AKN XML・JSONバックアップ(旧④ 新旧対照・出力)"
+          >
+            <GitCompare className="w-3.5 h-3.5" />
+            出力
+          </Button>
+        </div>
       </nav>
 
       {storageError && (
@@ -569,7 +525,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
         </div>
       )}
 
-      {/* Stage 1: 規程一覧・体系ポータル */}
+      {/* モード: 文書一覧 */}
       {activeScreen === 'suite' && (
         <SuitePortalView
           activeDoc={activeDoc}
@@ -587,8 +543,8 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
             handleStartRevision();
             setActiveScreen('edit');
           }}
-          onGoToReview={() => setActiveScreen('review')}
-          onGoToPublish={() => setActiveScreen('publish')}
+          onGoToReview={() => setOverlay('review')}
+          onGoToPublish={() => setOverlay('publish')}
           onOpenCitationForDoc={(docId) => {
             setActiveDocId(docId);
             setCitationActiveArticleId(undefined);
@@ -687,15 +643,39 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
                 }}
                 onChangeDoc={updateActiveDoc}
                 onStatus={announce}
-                onGoToReview={() => setActiveScreen('review')}
+                onGoToReview={() => setOverlay('review')}
               />
             </div>
           </div>
         </>
       )}
 
-      {/* Stage 3: ミス防止・精査ゲート */}
-      {activeScreen === 'review' && (
+      {/* 作業ダイアログ: 精査・確定(旧③) / 出力(旧④)。現在の画面の上に重ねて開く */}
+      {overlay && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={overlay === 'review' ? '精査・確定' : '出力'}
+          className="fixed inset-0 z-40 flex flex-col bg-background"
+        >
+          <div className="shrink-0 flex items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2">
+            <div className="flex items-center gap-1.5">
+              <Button size="sm" tone={overlay === 'review' ? 'primary' : 'quiet'} onClick={() => setOverlay('review')}>
+                <ShieldAlert className="w-3.5 h-3.5" />
+                精査・確定
+              </Button>
+              <Button size="sm" tone={overlay === 'publish' ? 'primary' : 'quiet'} onClick={() => setOverlay('publish')}>
+                <GitCompare className="w-3.5 h-3.5" />
+                出力
+              </Button>
+              <span className="ml-2 text-xs text-muted truncate">{activeDoc.meta.title}</span>
+            </div>
+            <Button size="sm" tone="quiet" onClick={() => setOverlay(null)}>
+              閉じる
+            </Button>
+          </div>
+          <div className="flex-1 min-h-0 overflow-auto flex flex-col">
+      {overlay === 'review' && (
         <ReviewGateView
           doc={activeDoc}
           allDocs={documents}
@@ -704,16 +684,18 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
           onJumpToArticleInEdit={(articleId) => {
             setSelectedNodeId(articleId);
             setMobilePane('editor');
+            setOverlay(null);
             setActiveScreen('edit');
           }}
           onSelectOtherDocumentAndEdit={(docId, articleId) => {
             setActiveDocId(docId);
             setSelectedNodeId(articleId ?? null);
             setMobilePane('editor');
+            setOverlay(null);
             setActiveScreen('edit');
           }}
-          onBackToEdit={() => setActiveScreen('edit')}
-          onProceedToPublish={() => setActiveScreen('publish')}
+          onBackToEdit={() => setOverlay(null)}
+          onProceedToPublish={() => setOverlay('publish')}
           onOpenClbKnowledge={() => setClbKnowledgeOpen(true)}
           onOpenCitationDialog={() => {
             setCitationActiveArticleId(undefined);
@@ -723,12 +705,11 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
         />
       )}
 
-      {/* Stage 4: 新旧対照・公開出力スタジオ */}
-      {activeScreen === 'publish' && (
+      {overlay === 'publish' && (
         <PublishStudioView
           doc={activeDoc}
           numbers={numbers}
-          onBackToReview={() => setActiveScreen('review')}
+          onBackToReview={() => setOverlay('review')}
           onStartRevision={handleStartRevision}
           onFinalizeRevision={handleFinalizeRevision}
           onCreateSnapshot={handleCreateSnapshot}
@@ -737,6 +718,9 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
           onExportSuiteBackup={handleExportSuiteBackup}
           onStatus={announce}
         />
+      )}
+          </div>
+        </div>
       )}
 
       <DocumentAddDialog
