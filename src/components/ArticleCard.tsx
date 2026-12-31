@@ -45,6 +45,7 @@ import {
   makeId,
   mutateItemsTree,
 } from '../utils/provisionOps';
+import { ArticleBodySwitch } from './ArticleBodySwitch';
 import { TermHighlightedInput } from './TermHighlightedInput';
 import { Button, Field, Surface, inputClassName, selectClassName } from './ui';
 
@@ -886,6 +887,12 @@ export function ArticleCard({
             {info?.displayLabel}　削除（後続の条番号を繰り上げず欠番として保持します）
           </p>
         ) : (
+          <ArticleBodySwitch
+            article={article}
+            style={doc.style}
+            articleLabel={info?.displayLabel ?? '条'}
+            onChangeBody={(body) => updateArticleById(article.id, (a) => ({ ...a, ...body }))}
+          >
           <div className="space-y-3 divide-y divide-border/40">
             {article.paragraphs.map((para, pIdx) => {
               const paraNum = pIdx + 1;
@@ -1063,6 +1070,7 @@ export function ArticleCard({
               </Button>
             </div>
           </div>
+          </ArticleBodySwitch>
         )}
       </Surface>
     );

@@ -24,30 +24,34 @@ export function buildSchema(profile: StructureProfile = getStructureProfile()): 
 
   const nodes: Record<string, NodeSpec> = {
     doc: { content: childExpr('root') || 'article*' },
-    text: { group: 'inline' },
+    text: {},
     article: {
       content: 'article_caption paragraph+',
       attrs: { id: idAttr, isBranch: optional, manualBranch: optional, isDeleted: optional, semanticRole: optional },
       defining: true,
+      toDOM: () => ['div', { class: 'pm-article' }, 0],
     },
-    article_caption: { content: 'text*', marks: '' },
+    article_caption: { content: 'text*', marks: '', toDOM: () => ['p', { class: 'pm-caption' }, 0] },
     paragraph: {
       content: 'para_text item*',
       attrs: { id: idAttr, isDeleted: optional, inlineNodes: optional, inlineSnapshotText: optional },
+      toDOM: () => ['div', { class: 'pm-para' }, 0],
     },
-    para_text: { content: 'text*', marks: '' },
+    para_text: { content: 'text*', marks: '', toDOM: () => ['p', { class: 'pm-ptext' }, 0] },
     item: {
       content: 'item_text item*',
       attrs: { id: idAttr, isBranch: optional, manualBranch: optional, isDeleted: optional, inlineNodes: optional, inlineSnapshotText: optional },
+      toDOM: () => ['div', { class: 'pm-item' }, 0],
     },
-    item_text: { content: 'text*', marks: '' },
-    container_title: { content: 'text*', marks: '' },
+    item_text: { content: 'text*', marks: '', toDOM: () => ['p', { class: 'pm-itext' }, 0] },
+    container_title: { content: 'text*', marks: '', toDOM: () => ['h3', { class: 'pm-ctitle' }, 0] },
   };
   for (const level of CONTAINER_LEVELS) {
     const children = childExpr(level);
     nodes[containerNodeName(level)] = {
       content: children ? `container_title ${children}` : 'container_title',
       attrs: { id: idAttr, level: { default: level }, isBranch: optional, manualBranch: optional },
+      toDOM: () => ['section', { class: 'pm-container' }, 0],
     };
   }
   // text ノードは inline グループ。title/caption 等は text* を直接持つ
