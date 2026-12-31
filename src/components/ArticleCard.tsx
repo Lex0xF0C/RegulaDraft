@@ -1,5 +1,6 @@
 import {
   ArrowDown,
+  CheckCircle2,
   ArrowRight,
   ArrowUp,
   BookmarkPlus,
@@ -14,7 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import type {
   ArticleNode,
   ArticleSemanticRole,
@@ -74,6 +75,8 @@ export interface ArticleCardContext {
   setQuickKind: (v: EntityKind) => void;
   quickDesc: string;
   setQuickDesc: (v: string) => void;
+  editingArticleId: string | null;
+  setEditingArticleId: Dispatch<SetStateAction<string | null>>;
   rolePanelArticleId: string | null;
   setRolePanelArticleId: Dispatch<SetStateAction<string | null>>;
 }
@@ -93,6 +96,7 @@ export function ArticleCard({
     updateArticleById, insertArticleAfter, moveProvisionNode, deleteProvisionNode,
     setActivePopupTermId, quickDefineArticleId, setQuickDefineArticleId, quickName, setQuickName,
     quickKind, setQuickKind, quickDesc, setQuickDesc, rolePanelArticleId, setRolePanelArticleId,
+    editingArticleId, setEditingArticleId,
   } = ctx;
 
   const renderItemList = (
@@ -269,11 +273,116 @@ export function ArticleCard({
       penalty: '制裁・罰則',
     };
 
+    const isEditing = editingArticleId === article.id;
+    const startEditing = () => setEditingArticleId(article.id);
+    const stopEditing = () => {
+      setEditingArticleId((prev) => (prev === article.id ? null : prev));
+      window.setTimeout(() => nodeRefs.current[article.id]?.focus(), 0);
+    };
+
+    if (!isEditing) {
+      const issueCount = articleClb.length + articlePrevention.length;
+      const flattenItems = (items: ItemNode[], depth: number): ReactNode[] => {
+        const branchMap = computeItemNumbers(items, doc.style.branchStartFrom);
+        return items.flatMap((item, idx) => [
+          <li
+            key={item.id}
+            style={{ marginLeft: `${depth * 1.25}rem` }}
+            className={item.isDeleted ? 'text-muted line-through' : ''}
+          >
+            <span className="text-primary tabular-nums mr-2">
+              {formatItemPrefix(item, idx, depth, doc.style, branchMap.get(item.id))}
+            </span>
+            {item.isDeleted ? '削除' : item.content || <span className="text-muted">(未入力)</span>}
+          </li>,
+          ...flattenItems(item.children, depth + 1),
+        ]);
+      };
+      return (
+        <Surface
+          key={article.id}
+          ref={(el) => {
+            nodeRefs.current[article.id] = el;
+          }}
+          role="button"
+          tabIndex={0}
+          aria-label={`${info?.displayLabel ?? '条'} ${article.caption} を編集する`}
+          onClick={startEditing}
+          onKeyDown={(e) => {
+            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              startEditing();
+            }
+          }}
+          className={`relative p-4 space-y-2 cursor-pointer transition-colors hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary ${
+            highlightedArticleId === article.id
+              ? 'border-primary ring-2 ring-primary/25'
+              : isSelected
+                ? 'border-primary'
+                : 'border-border'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`text-base font-semibold tabular-nums ${
+                article.isDeleted ? 'line-through text-muted' : 'text-primary'
+              }`}
+            >
+              {info?.displayLabel ?? '第1条'}
+            </span>
+            {article.caption && <span className="text-sm font-medium">（{article.caption}）</span>}
+            {article.isDeleted && <span className="text-xs font-semibold text-accent">[削除条文]</span>}
+            {activeRole !== 'general' && (
+              <span className="text-xs font-medium px-1.5 py-0.5 rounded border border-primary/30 bg-primary/5 text-primary">
+                {roleLabelMap[activeRole]}
+              </span>
+            )}
+            {issueCount > 0 && (
+              <span className="text-xs font-medium px-1.5 py-0.5 rounded border border-accent/40 text-accent">
+                確認 {issueCount}件
+              </span>
+            )}
+            <span className="ml-auto text-xs text-muted shrink-0">クリック / Enter で編集</span>
+          </div>
+          {!article.isDeleted && (
+            <div className="space-y-1.5 text-sm leading-relaxed">
+              {article.paragraphs.map((para, pIdx) => {
+                const paraNum = pIdx + 1;
+                const showNum = !(paraNum === 1 && doc.style.omitFirstParagraphNum);
+                return (
+                  <div key={para.id}>
+                    <p>
+                      {showNum && (
+                        <span className="text-primary tabular-nums mr-2">
+                          {formatNumberByStyle(paraNum, doc.style.paragraphFormat)}
+                        </span>
+                      )}
+                      {para.content || <span className="text-muted">(未入力)</span>}
+                    </p>
+                    {para.items.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 list-none">{flattenItems(para.items, 0)}</ul>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Surface>
+      );
+    }
+
     return (
       <Surface
         key={article.id}
         ref={(el) => {
           nodeRefs.current[article.id] = el;
+        }}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !e.defaultPrevented) {
+            e.preventDefault();
+            stopEditing();
+          }
         }}
         className={`relative group/card p-4 space-y-3 transition-colors ${
           highlightedArticleId === article.id
@@ -283,6 +392,12 @@ export function ArticleCard({
             : 'border-border'
         }`}
       >
+        <div className="flex justify-end">
+          <Button size="sm" tone="quiet" onClick={stopEditing} title="編集を終えて整形表示に戻る(Esc)">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            編集を終える（Esc）
+          </Button>
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-border/60">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <span

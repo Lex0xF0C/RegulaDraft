@@ -80,6 +80,8 @@ export function StructuredEditor({
   const [quickKind, setQuickKind] = useState<EntityKind>('role');
   const [quickDesc, setQuickDesc] = useState('');
   const [rolePanelArticleId, setRolePanelArticleId] = useState<string | null>(null);
+  /** 編集フォームを開いている条(それ以外は整形表示)。 */
+  const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
 
   const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
   const clbItems = useMemo(() => runClbAudit(doc, numbers), [doc, numbers]);
@@ -109,6 +111,11 @@ export function StructuredEditor({
       setHighlightedArticleId((prev) => (prev === targetId ? null : prev));
     }, 2200);
   };
+
+  // アウトライン等から条が選ばれたら、その条を編集状態にする
+  useEffect(() => {
+    if (selectedId) setEditingArticleId(selectedId);
+  }, [selectedId]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -140,6 +147,7 @@ export function StructuredEditor({
     updateArticleById, insertArticleAfter, moveProvisionNode, deleteProvisionNode,
     setActivePopupTermId, quickDefineArticleId, setQuickDefineArticleId, quickName, setQuickName,
     quickKind, setQuickKind, quickDesc, setQuickDesc, rolePanelArticleId, setRolePanelArticleId,
+    editingArticleId, setEditingArticleId,
   };
   const renderArticleCard = (article: ArticleNode, allowSiblingOps = true) => (
     <ArticleCard key={article.id} article={article} allowSiblingOps={allowSiblingOps} ctx={articleCardCtx} />
