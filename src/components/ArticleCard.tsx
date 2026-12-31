@@ -281,7 +281,10 @@ export function ArticleCard({
     };
 
     if (!isEditing) {
-      const issueCount = articleClb.length + articlePrevention.length;
+      // アウトラインの条横バッジ・精査件数と同じ基準(重大・要注意のみ)
+      const issueCount =
+        articleClb.filter((i) => i.severity === 'warning').length +
+        articlePrevention.filter((i) => i.severity === 'error' || i.severity === 'warning').length;
       const flattenItems = (items: ItemNode[], depth: number): ReactNode[] => {
         const branchMap = computeItemNumbers(items, doc.style.branchStartFrom);
         return items.flatMap((item, idx) => [

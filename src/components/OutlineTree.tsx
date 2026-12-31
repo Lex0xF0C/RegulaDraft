@@ -15,12 +15,15 @@ import type {
   ProvisionNode,
 } from '../types/legal';
 import { CONTAINER_LEVEL_LABELS, countArticles } from '../utils/numbering';
+import type { ArticleIssueCount } from '../utils/articleIssues';
 import { Button } from './ui';
 
 interface OutlineTreeProps {
   doc: LegalDocument;
   numbers: Map<string, ComputedNumberInfo>;
   selectedId: string | null;
+  /** 条ごとの確認件数(条横バッジ) */
+  issueCounts?: Map<string, ArticleIssueCount>;
   onSelect: (id: string) => void;
   onAddContainer: (level: ContainerLevel) => void;
   onAddArticleAtEnd: () => void;
@@ -33,6 +36,7 @@ export function OutlineTree({
   doc,
   numbers,
   selectedId,
+  issueCounts,
   onSelect,
   onAddContainer,
   onAddArticleAtEnd,
@@ -116,6 +120,22 @@ export function OutlineTree({
               )
             )}
           </button>
+          {(() => {
+            const c = issueCounts?.get(node.id);
+            if (!c) return null;
+            const n = c.error + c.warning;
+            return (
+              <span
+                className={`shrink-0 text-xs font-semibold tabular-nums px-1.5 rounded-control ${
+                  c.error > 0 ? 'bg-accent text-primary-foreground' : 'border border-accent/40 text-accent'
+                }`}
+                title={`重大 ${c.error}件・要注意 ${c.warning}件(右「検証」タブで確認)`}
+                aria-label={`確認 ${n}件`}
+              >
+                {n}
+              </span>
+            );
+          })()}
           <button
             type="button"
             onClick={() => onInsertBranchAfter(node.id)}

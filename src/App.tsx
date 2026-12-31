@@ -40,11 +40,9 @@ import type {
   ContainerLevel,
   ProvisionNode,
 } from './types/legal';
-import { runClbAudit } from './utils/clbAdvisor';
-import { runMistakePreventionAudit } from './utils/mistakePrevention';
+import { summarizeDocumentIssues } from './utils/articleIssues';
 import { computeDocumentNumbers } from './utils/numbering';
 import { buildSuiteBackupPayload, migrateDocument, migrateDocumentCollection } from './utils/migration';
-import { runDocumentAudit } from './utils/xmlAudit';
 
 type AppScreen = 'suite' | 'edit';
 /** 精査・確定(旧③)と出力(旧④)は画面遷移ではなく、重ねて開く作業ダイアログ。 */
@@ -106,19 +104,11 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
 
   const numbers = useMemo(() => computeDocumentNumbers(activeDoc), [activeDoc]);
 
-  const reviewAlertCount = useMemo(() => {
-    const prevIssues = runMistakePreventionAudit(activeDoc, numbers, documents).issues;
-    const prevErrWarn = prevIssues.filter(
-      (i) => i.severity === 'error' || i.severity === 'warning'
-    ).length;
-    const clbWarn = runClbAudit(activeDoc, numbers).filter(
-      (i) => i.severity === 'warning'
-    ).length;
-    const auditErrWarn = runDocumentAudit(activeDoc, numbers).filter(
-      (i) => i.severity === 'error' || i.severity === 'warning'
-    ).length;
-    return prevErrWarn + clbWarn + auditErrWarn;
-  }, [activeDoc, numbers, documents]);
+  const issueSummary = useMemo(
+    () => summarizeDocumentIssues(activeDoc, numbers, documents),
+    [activeDoc, numbers, documents]
+  );
+  const reviewAlertCount = issueSummary.total;
   const handleResetSeed = () => {
     const seeded = createSeedDocuments();
     const migrated = migrateDocumentCollection(seeded);
@@ -590,6 +580,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
               <OutlineTree
                 doc={activeDoc}
                 numbers={numbers}
+                issueCounts={issueSummary.byArticle}
                 selectedId={selectedNodeId}
                 onSelect={(id) => {
                   setSelectedNodeId(id);

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **[UI]** 条文構成(アウトライン)の各条の横に、確認が必要な件数のバッジを追加した(重大・要注意のみ。ミス防止・条文作成アシスト・構造監査の3系統を条ごとに集計する `utils/articleIssues.ts`。ヘッダの「精査・確定」の件数と同じ基準・同じ集計)。整形表示の条の「確認N件」も同じ基準にそろえた。全シード規程の検査は最大でも約7msのため、「変更した条だけ再検証」は不要と判断し、全体を毎回再検証する方式を維持する(単体テストで計測・担保)。
 - **[Data compatibility]** 版の種別に `milestone`(手続き上の節目)を追加した(LEOS の自動/保存/milestone の3段階に対応)。改正開始時の現行基準版と改正確定版を節目として保存し、版選択で ◆ を付けて区別する。任意フィールドのため既存データは無変更で互換。
 - **[AKN import]** AKN取込時に、変更追跡 `<ins>`/`<del>` と改正指示 `<mod>`/`<quotedStructure>`/`<quotedText>` を検出して警告し(`XmlImportReport.trackedChangeCount`/`amendmentMarkupCount`)、`<del>` を編集用本文から除くようにした。未編集なら再出力で構造を保全し、編集した場合は構造が文章に置き換わることを明示する。出力XML(既存シード)は不変。
 - LEOS・AKN4EU 講義録の知見と現在の実装の突き合わせ(`docs/06-leos-akn4eu-insights.md`)を追加し、計画 F・G の受入基準へ反映した。05 の変更追跡の記述(softaction)を訂正した。
