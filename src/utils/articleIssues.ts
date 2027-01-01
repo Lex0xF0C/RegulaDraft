@@ -19,11 +19,32 @@ export interface DocumentIssueSummary {
  * 3系統の検査(ミス防止・条文作成アシスト・構造監査)の結果を条ごとに集計する純関数。
  * アウトラインの条横バッジと、ヘッダの精査件数の両方がこの結果を使う。
  */
-export function summarizeDocumentIssues(
+export interface DocumentAudits {
+  preventionAudit: ReturnType<typeof runMistakePreventionAudit>;
+  clbItems: ReturnType<typeof runClbAudit>;
+  auditItems: ReturnType<typeof runDocumentAudit>;
+}
+
+/** 3系統の検査を1回だけ実行する(画面の各所で共有するため) */
+export function runAllAudits(
   doc: LegalDocument,
   numbers: Map<string, ComputedNumberInfo>,
   allDocs: LegalDocument[]
+): DocumentAudits {
+  return {
+    preventionAudit: runMistakePreventionAudit(doc, numbers, allDocs),
+    clbItems: runClbAudit(doc, numbers),
+    auditItems: runDocumentAudit(doc, numbers),
+  };
+}
+
+export function summarizeDocumentIssues(
+  doc: LegalDocument,
+  numbers: Map<string, ComputedNumberInfo>,
+  allDocs: LegalDocument[],
+  precomputed?: DocumentAudits
 ): DocumentIssueSummary {
+  const { preventionAudit, clbItems, auditItems } = precomputed ?? runAllAudits(doc, numbers, allDocs);
   const byArticle = new Map<string, ArticleIssueCount>();
   let total = 0;
   const add = (articleId: string | undefined, severity: 'error' | 'warning') => {
@@ -34,13 +55,13 @@ export function summarizeDocumentIssues(
     byArticle.set(articleId, cur);
   };
 
-  for (const i of runMistakePreventionAudit(doc, numbers, allDocs).issues) {
+  for (const i of preventionAudit.issues) {
     if (i.severity === 'error' || i.severity === 'warning') add(i.articleId, i.severity);
   }
-  for (const i of runClbAudit(doc, numbers)) {
+  for (const i of clbItems) {
     if (i.severity === 'warning') add(i.articleId, 'warning');
   }
-  for (const i of runDocumentAudit(doc, numbers)) {
+  for (const i of auditItems) {
     if (i.severity === 'error' || i.severity === 'warning') add(i.targetArticleId, i.severity);
   }
   return { byArticle, total };

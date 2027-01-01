@@ -35,13 +35,11 @@ import {
   formatItemPrefix,
   formatNumberByStyle,
 } from '../utils/numbering';
-import { runDocumentAudit } from '../utils/xmlAudit';
-import { runClbAudit } from '../utils/clbAdvisor';
+import type { DocumentAudits } from '../utils/articleIssues';
 import { Button, Field, Surface, inputClassName, selectClassName } from './ui';
 import {
   applyPreventionFixToDocument,
   batchApplyPreventionFixes,
-  runMistakePreventionAudit,
   type PreventionIssue,
 } from '../utils/mistakePrevention';
 import { MistakePreventionPanel } from './MistakePreventionPanel';
@@ -54,6 +52,8 @@ interface RightInspectorProps {
   doc: LegalDocument;
   allDocs?: LegalDocument[];
   numbers: Map<string, ComputedNumberInfo>;
+  /** 検査結果(App で1回だけ計算して共有する) */
+  audits: DocumentAudits;
   onSelectNode: (id: string) => void;
   onChangeDoc: (updater: (prev: LegalDocument) => LegalDocument) => void;
   onStatus: (message: string) => void;
@@ -174,6 +174,7 @@ export function RightInspector({
   doc,
   allDocs = [],
   numbers,
+  audits,
   onSelectNode,
   onChangeDoc,
   onStatus,
@@ -284,12 +285,7 @@ export function RightInspector({
     return map;
   }, [doc, allDocs]);
 
-  const auditItems = useMemo(() => runDocumentAudit(doc, numbers), [doc, numbers]);
-  const clbItems = useMemo(() => runClbAudit(doc, numbers), [doc, numbers]);
-  const preventionAudit = useMemo(
-    () => runMistakePreventionAudit(doc, numbers, allDocs),
-    [doc, numbers, allDocs]
-  );
+  const { auditItems, clbItems, preventionAudit } = audits;
 
   const totalAlertCount = useMemo(() => {
     const prevErrWarn = preventionAudit.issues.filter(

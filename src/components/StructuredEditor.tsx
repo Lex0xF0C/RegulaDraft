@@ -25,10 +25,7 @@ import type {
 import {
   CONTAINER_LEVEL_LABELS,
 } from '../utils/numbering';
-import { runClbAudit } from '../utils/clbAdvisor';
-import {
-  runMistakePreventionAudit,
-} from '../utils/mistakePrevention';
+import type { DocumentAudits } from '../utils/articleIssues';
 import {
   extractResolvedTermDefinitions,
   type ResolvedTermDefinition,
@@ -51,6 +48,8 @@ interface StructuredEditorProps {
   doc: LegalDocument;
   allDocs?: LegalDocument[];
   numbers: Map<string, ComputedNumberInfo>;
+  /** 検査結果(App で1回だけ計算して共有する) */
+  audits: DocumentAudits;
   selectedId: string | null;
   onChangeDoc: (updater: (prev: LegalDocument) => LegalDocument) => void;
   onOpenCitationLink?: (articleId: string) => void;
@@ -65,6 +64,7 @@ export function StructuredEditor({
   doc,
   allDocs = [],
   numbers,
+  audits,
   selectedId,
   onChangeDoc,
   onOpenCitationLink,
@@ -84,11 +84,7 @@ export function StructuredEditor({
   const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
 
   const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
-  const clbItems = useMemo(() => runClbAudit(doc, numbers), [doc, numbers]);
-  const preventionAudit = useMemo(
-    () => runMistakePreventionAudit(doc, numbers, allDocs),
-    [doc, numbers, allDocs]
-  );
+  const { clbItems, preventionAudit } = audits;
 
   const resolvedDefinitions = useMemo(
     () => extractResolvedTermDefinitions(doc, numbers),

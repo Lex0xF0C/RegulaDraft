@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { memo } from 'react';
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import type {
   ArticleNode,
@@ -82,7 +83,7 @@ export interface ArticleCardContext {
   setRolePanelArticleId: Dispatch<SetStateAction<string | null>>;
 }
 
-export function ArticleCard({
+function ArticleCardImpl({
   article,
   allowSiblingOps = true,
   ctx,
@@ -1078,3 +1079,33 @@ export function ArticleCard({
 
   return renderArticleCard();
 }
+
+// 条ごとの検査の重大・要注意件数(整形表示のバッジと同じ基準)
+function issueCountFor(ctx: ArticleCardContext, articleId: string): number {
+  return (
+    ctx.clbItems.filter((i) => i.articleId === articleId && i.severity === 'warning').length +
+    ctx.preventionAudit.issues.filter(
+      (i) => i.articleId === articleId && (i.severity === 'error' || i.severity === 'warning')
+    ).length
+  );
+}
+
+/**
+ * 整形表示(編集していない条)は、その条自身と表示に使う値が変わらない限り描き直さない。
+ * 300条の文書で1文字入力するたびに全条を描き直すのを避けるため。編集中の条は常に描き直す。
+ */
+export const ArticleCard = memo(ArticleCardImpl, (prev, next) => {
+  if (prev.article !== next.article || prev.allowSiblingOps !== next.allowSiblingOps) return false;
+  const id = next.article.id;
+  const a = prev.ctx;
+  const b = next.ctx;
+  if (a.editingArticleId === id || b.editingArticleId === id) return false;
+  if (a.rolePanelArticleId === id || b.rolePanelArticleId === id) return false;
+  return (
+    a.doc.style === b.doc.style &&
+    a.numbers.get(id)?.displayLabel === b.numbers.get(id)?.displayLabel &&
+    (a.selectedId === id) === (b.selectedId === id) &&
+    (a.highlightedArticleId === id) === (b.highlightedArticleId === id) &&
+    issueCountFor(a, id) === issueCountFor(b, id)
+  );
+});

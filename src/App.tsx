@@ -12,7 +12,7 @@ import {
   Scale,
   ShieldAlert,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { CitationLinkDialog } from './components/CitationLinkDialog';
 import { ClbKnowledgeDialog } from './components/ClbKnowledgeDialog';
 import { type AddDocumentMode, DocumentAddDialog } from './components/DocumentAddDialog';
@@ -40,7 +40,7 @@ import type {
   ContainerLevel,
   ProvisionNode,
 } from './types/legal';
-import { summarizeDocumentIssues } from './utils/articleIssues';
+import { runAllAudits, summarizeDocumentIssues } from './utils/articleIssues';
 import { computeDocumentNumbers } from './utils/numbering';
 import { buildSuiteBackupPayload, migrateDocument, migrateDocumentCollection } from './utils/migration';
 
@@ -104,9 +104,17 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
 
   const numbers = useMemo(() => computeDocumentNumbers(activeDoc), [activeDoc]);
 
+  // 検査は重いので、入力を優先して少し遅れて計算する(3系統を1回だけ実行し、各画面で共有する)
+  const deferredDoc = useDeferredValue(activeDoc);
+  const deferredNumbers = useDeferredValue(numbers);
+  const deferredDocuments = useDeferredValue(documents);
+  const audits = useMemo(
+    () => runAllAudits(deferredDoc, deferredNumbers, deferredDocuments),
+    [deferredDoc, deferredNumbers, deferredDocuments]
+  );
   const issueSummary = useMemo(
-    () => summarizeDocumentIssues(activeDoc, numbers, documents),
-    [activeDoc, numbers, documents]
+    () => summarizeDocumentIssues(deferredDoc, deferredNumbers, deferredDocuments, audits),
+    [deferredDoc, deferredNumbers, deferredDocuments, audits]
   );
   const reviewAlertCount = issueSummary.total;
   const handleResetSeed = () => {
@@ -603,6 +611,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
                 doc={activeDoc}
                 allDocs={documents}
                 numbers={numbers}
+                audits={audits}
                 selectedId={selectedNodeId}
                 onChangeDoc={updateActiveDoc}
                 onOpenCitationLink={(artId) => {
@@ -628,6 +637,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
                 doc={activeDoc}
                 allDocs={documents}
                 numbers={numbers}
+                audits={audits}
                 onSelectNode={(nodeId) => {
                   setSelectedNodeId(nodeId);
                   setMobilePane('editor');
