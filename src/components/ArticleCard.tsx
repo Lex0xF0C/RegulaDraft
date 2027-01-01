@@ -1080,14 +1080,21 @@ function ArticleCardImpl({
   return renderArticleCard();
 }
 
-// 条ごとの検査の重大・要注意件数(整形表示のバッジと同じ基準)
+// 条ごとの検査の重大・要注意件数(整形表示のバッジと同じ基準)。検査結果の配列ごとに1回だけ集計して使い回す
+const issueCountCache = new WeakMap<object, Map<string, number>>();
 function issueCountFor(ctx: ArticleCardContext, articleId: string): number {
-  return (
-    ctx.clbItems.filter((i) => i.articleId === articleId && i.severity === 'warning').length +
-    ctx.preventionAudit.issues.filter(
-      (i) => i.articleId === articleId && (i.severity === 'error' || i.severity === 'warning')
-    ).length
-  );
+  let counts = issueCountCache.get(ctx.preventionAudit);
+  if (!counts || (counts as Map<string, number> & { clb?: unknown }).clb !== ctx.clbItems) {
+    const m = new Map<string, number>();
+    for (const i of ctx.clbItems) if (i.articleId && i.severity === 'warning') m.set(i.articleId, (m.get(i.articleId) ?? 0) + 1);
+    for (const i of ctx.preventionAudit.issues) {
+      if (i.articleId && (i.severity === 'error' || i.severity === 'warning')) m.set(i.articleId, (m.get(i.articleId) ?? 0) + 1);
+    }
+    (m as Map<string, number> & { clb?: unknown }).clb = ctx.clbItems;
+    issueCountCache.set(ctx.preventionAudit, m);
+    counts = m;
+  }
+  return counts.get(articleId) ?? 0;
 }
 
 /**

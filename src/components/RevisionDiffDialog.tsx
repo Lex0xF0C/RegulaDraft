@@ -63,12 +63,15 @@ export function RevisionDiffDialog({
       </div>
 
       <div className="p-4 sm:p-5 max-h-[82vh] overflow-y-auto">
-        <RevisionDiffWorkspace
-          currentDoc={currentDoc}
-          onRestoreRevision={onRestoreRevision}
-          onCreateSnapshot={onCreateSnapshot}
-          onAfterRestore={onClose}
-        />
+        {/* 閉じている間は差分計算をしない(入力のたびに全条の差分が走るのを避ける) */}
+        {open && (
+          <RevisionDiffWorkspace
+            currentDoc={currentDoc}
+            onRestoreRevision={onRestoreRevision}
+            onCreateSnapshot={onCreateSnapshot}
+            onAfterRestore={onClose}
+          />
+        )}
       </div>
 
       <div className="px-5 py-3 border-t border-border bg-surface flex items-center justify-between text-xs text-muted">

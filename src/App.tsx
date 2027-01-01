@@ -12,7 +12,7 @@ import {
   Scale,
   ShieldAlert,
 } from 'lucide-react';
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CitationLinkDialog } from './components/CitationLinkDialog';
 import { ClbKnowledgeDialog } from './components/ClbKnowledgeDialog';
 import { type AddDocumentMode, DocumentAddDialog } from './components/DocumentAddDialog';
@@ -40,6 +40,7 @@ import type {
   ContainerLevel,
   ProvisionNode,
 } from './types/legal';
+import { useSettledValue } from './utils/useSettledValue';
 import { runAllAudits, summarizeDocumentIssues } from './utils/articleIssues';
 import { computeDocumentNumbers } from './utils/numbering';
 import { buildSuiteBackupPayload, migrateDocument, migrateDocumentCollection } from './utils/migration';
@@ -104,10 +105,12 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
 
   const numbers = useMemo(() => computeDocumentNumbers(activeDoc), [activeDoc]);
 
-  // 検査は重いので、入力を優先して少し遅れて計算する(3系統を1回だけ実行し、各画面で共有する)
-  const deferredDoc = useDeferredValue(activeDoc);
-  const deferredNumbers = useDeferredValue(numbers);
-  const deferredDocuments = useDeferredValue(documents);
+  // 検査は重いので、入力が止まってから(350ms後)計算する(3系統を1回だけ実行し、各画面で共有する)
+  const liveInputs = useMemo(() => ({ doc: activeDoc, numbers, documents }), [activeDoc, numbers, documents]);
+  const settled = useSettledValue(liveInputs, 350);
+  const deferredDoc = settled.doc;
+  const deferredNumbers = settled.numbers;
+  const deferredDocuments = settled.documents;
   const audits = useMemo(
     () => runAllAudits(deferredDoc, deferredNumbers, deferredDocuments),
     [deferredDoc, deferredNumbers, deferredDocuments]

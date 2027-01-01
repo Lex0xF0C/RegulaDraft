@@ -113,7 +113,26 @@ export function useDocumentStore(initialState: InitialLoadResult) {
       // 破損データが残っている間は、復旧可能な既存データを上書きしない
       return;
     }
-    void saverRef.current?.save(JSON.stringify(documents));
+    // 300条規模では全文のJSON化と保存が重いので、入力が止まって0.4秒後にまとめて保存する。
+    // タブを隠す・閉じるときは即座に保存する(取りこぼし防止)。
+    const flush = () => {
+      window.clearTimeout(timer);
+      void saverRef.current?.save(JSON.stringify(documents));
+      dirty = false;
+    };
+    let dirty = true;
+    const timer = window.setTimeout(flush, 400);
+    const onHide = () => {
+      if (dirty) flush();
+    };
+    window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onHide);
+      // 次の変更で再実行される前に未保存分があれば、次の保存にまとまるので何もしない
+    };
   }, [documents, storageError]);
 
   useEffect(() => {

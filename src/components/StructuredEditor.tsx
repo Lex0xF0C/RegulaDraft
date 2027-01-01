@@ -25,6 +25,7 @@ import type {
 import {
   CONTAINER_LEVEL_LABELS,
 } from '../utils/numbering';
+import { useSettledValue } from '../utils/useSettledValue';
 import type { DocumentAudits } from '../utils/articleIssues';
 import {
   extractResolvedTermDefinitions,
@@ -86,9 +87,11 @@ export function StructuredEditor({
   const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
   const { clbItems, preventionAudit } = audits;
 
+  // 用語定義の解決は重いので、入力が止まってから更新する(ポップアップ表示用)
+  const settledDefs = useSettledValue({ doc, numbers }, 350);
   const resolvedDefinitions = useMemo(
-    () => extractResolvedTermDefinitions(doc, numbers),
-    [doc, numbers]
+    () => extractResolvedTermDefinitions(settledDefs.doc, settledDefs.numbers),
+    [settledDefs]
   );
   const activePopupTerm = useMemo<ResolvedTermDefinition | null>(
     () => resolvedDefinitions.find((d) => d.id === activePopupTermId) ?? null,
