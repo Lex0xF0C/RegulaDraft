@@ -88,9 +88,10 @@ export function StructuredEditor({
 
   const [wholeEditor, setWholeEditor] = useState(() => {
     try {
-      return localStorage.getItem('reguladraft.wholeEditor') === '1';
+      // 既定は全文エディタ。従来のカードを自分で選んだ端末('0')だけカード表示
+      return localStorage.getItem('reguladraft.wholeEditor') !== '0';
     } catch {
-      return false;
+      return true;
     }
   });
   const chooseWhole = (v: boolean) => {
