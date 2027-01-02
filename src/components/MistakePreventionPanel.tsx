@@ -269,7 +269,7 @@ export function MistakePreventionPanel({
         </div>
 
         {fixableIssues.length > 0 && (
-          <Button size="sm" tone="primary" onClick={() => onBatchApply(fixableIssues)}>
+          <Button size="sm" tone="quiet" onClick={() => onBatchApply(fixableIssues)}>
             <Wand2 className="w-3 h-3" />
             誤字・脱字を一括修正 ({fixableIssues.length}件)
           </Button>

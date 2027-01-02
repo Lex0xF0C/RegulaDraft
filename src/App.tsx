@@ -598,30 +598,50 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
         </>
       )}
 
-      {/* 作業ダイアログ: 精査・確定(旧③) / 出力(旧④)。現在の画面の上に重ねて開く */}
+      {/* 作業ダイアログ: 精査・確定(旧③) / 出力(旧④)。タイトルバー付き。左に項目、右に中身 */}
       {overlay && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={overlay === 'review' ? '精査・確定' : '出力'}
-          className="fixed inset-0 z-40 flex flex-col bg-background"
-        >
-          <div className="shrink-0 flex items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2">
-            <div className="flex items-center gap-1.5">
-              <Button size="sm" tone={overlay === 'review' ? 'primary' : 'quiet'} onClick={() => setOverlay('review')}>
-                <ShieldAlert className="w-3.5 h-3.5" />
-                精査・確定
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-foreground/30 p-3 sm:p-6" onClick={() => setOverlay(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={overlay === 'review' ? '精査・確定' : '出力'}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('[role=dialog][aria-modal] [role=dialog][aria-modal]')) setOverlay(null);
+            }}
+            className="flex flex-col w-full max-w-7xl h-full max-h-[94vh] bg-background border border-border shadow-xl"
+          >
+            <div className="shrink-0 flex items-center justify-between gap-2 border-b border-border bg-surface px-3 h-9">
+              <div className="flex items-center gap-2 min-w-0 text-sm">
+                <span className="font-semibold">{overlay === 'review' ? '精査・確定' : '出力'}</span>
+                <span className="text-muted truncate">— {activeDoc.meta.title}</span>
+              </div>
+              <Button size="sm" tone="ghost" aria-label="閉じる" onClick={() => setOverlay(null)}>
+                ✕
               </Button>
-              <Button size="sm" tone={overlay === 'publish' ? 'primary' : 'quiet'} onClick={() => setOverlay('publish')}>
-                <GitCompare className="w-3.5 h-3.5" />
-                出力
-              </Button>
-              <span className="ml-2 text-xs text-muted truncate">{activeDoc.meta.title}</span>
             </div>
-            <Button size="sm" tone="quiet" onClick={() => setOverlay(null)}>
-              閉じる
-            </Button>
-          </div>
+            <div className="flex-1 min-h-0 flex">
+              <nav aria-label="作業の項目" className="w-36 shrink-0 bg-surface border-r border-border py-2 text-sm">
+                {([
+                  { id: 'review' as const, label: '精査・確定', icon: ShieldAlert },
+                  { id: 'publish' as const, label: '出力', icon: GitCompare },
+                ]).map((it) => {
+                  const Icon = it.icon;
+                  const on = overlay === it.id;
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      aria-current={on ? 'page' : undefined}
+                      onClick={() => setOverlay(it.id)}
+                      className={`w-full flex items-center gap-2 px-3 py-1.5 text-left cursor-pointer ${on ? 'bg-selected font-semibold' : 'hover:bg-background'}`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {it.label}
+                    </button>
+                  );
+                })}
+              </nav>
           <div className="flex-1 min-h-0 overflow-auto flex flex-col">
       {overlay === 'review' && (
         <ReviewGateView
@@ -668,6 +688,8 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
           onStatus={announce}
         />
       )}
+          </div>
+            </div>
           </div>
         </div>
       )}
