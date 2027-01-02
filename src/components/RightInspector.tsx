@@ -50,7 +50,7 @@ import { countOpenAnnotations } from '../utils/annotations';
 
 const setPanelHost = (el: HTMLElement | null) => editorBridge.setPanelHost(el);
 
-type InspectorTab = 'article' | 'preview' | 'validation' | 'review' | 'entities' | 'style';
+type InspectorTab = 'article' | 'preview' | 'validation' | 'review' | 'entities';
 
 interface RightInspectorProps {
   doc: LegalDocument;
@@ -62,6 +62,9 @@ interface RightInspectorProps {
   onChangeDoc: (updater: (prev: LegalDocument) => LegalDocument) => void;
   onStatus: (message: string) => void;
   onGoToReview?: () => void;
+  /** 書式>番号と字下げ… のダイアログ(旧「体裁・インデント」タブ) */
+  styleDialogOpen?: boolean;
+  onCloseStyleDialog?: () => void;
   /** 左のアウトラインで選択中のノードID(レビューの対象条の既定値) */
   selectedNodeId?: string | null;
 }
@@ -266,6 +269,8 @@ export function RightInspector({
   onChangeDoc,
   onStatus,
   selectedNodeId,
+  styleDialogOpen,
+  onCloseStyleDialog,
 }: RightInspectorProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('article');
   const handleApplyPreventionFix = (issue: PreventionIssue) => {
@@ -409,7 +414,7 @@ export function RightInspector({
 
   const tabs: { id: InspectorTab; label: string; badge?: number }[] = [
     { id: 'article', label: 'この条' },
-    { id: 'preview', label: '公布プレビュー' },
+    { id: 'preview', label: 'プレビュー' },
     {
       id: 'validation',
       label: '検証',
@@ -422,10 +427,9 @@ export function RightInspector({
     },
     {
       id: 'entities',
-      label: '役職・用語定義',
+      label: '用語',
       badge: doc.entities && doc.entities.length > 0 ? doc.entities.length : undefined,
     },
-    { id: 'style', label: '体裁・インデント' },
   ];
 
   return (
@@ -433,23 +437,25 @@ export function RightInspector({
       aria-label="執筆補助・プレビューパネル"
       className="flex flex-col h-full bg-surface border-l border-border min-w-0"
     >
-      <div className="px-2.5 py-2 border-b border-border flex flex-wrap gap-1">
+      <div role="tablist" aria-label="右パネル" className="px-1.5 pt-1.5 border-b border-border flex gap-0.5 bg-background">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-2.5 py-1.5 text-xs font-medium whitespace-nowrap rounded-control cursor-pointer transition-colors flex items-center gap-1 focus-visible:outline-2 focus-visible:outline-primary ${
+              className={`px-2.5 py-1.5 text-sm whitespace-nowrap cursor-pointer flex items-center gap-1 border border-b-0 focus-visible:outline-2 focus-visible:outline-primary ${
                 isActive
-                  ? 'bg-selected text-foreground border-primary'
-                  : 'text-muted hover:text-foreground hover:bg-background'
+                  ? 'bg-surface text-foreground border-border -mb-px font-medium'
+                  : 'text-muted border-transparent hover:text-foreground hover:bg-surface/60'
               }`}
             >
               <span>{tab.label}</span>
               {tab.badge !== undefined && (
-                <span className="text-xs px-1 py-0 rounded-control bg-accent text-primary-foreground font-semibold tabular-nums">
+                <span className="text-xs tabular-nums text-muted">
                   {tab.badge}
                 </span>
               )}
@@ -950,8 +956,14 @@ export function RightInspector({
 
 
       {/* Custom Indent & Numbering Settings Tab */}
-      {activeTab === 'style' && (
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-5">
+      {styleDialogOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-foreground/30 p-4" onClick={onCloseStyleDialog}>
+          <div role="dialog" aria-modal="true" aria-label="番号と字下げ" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') onCloseStyleDialog?.(); }} className="flex flex-col w-full max-w-2xl max-h-[85vh] bg-surface border border-border shadow-xl">
+            <div className="shrink-0 flex items-center justify-between px-4 py-2 border-b border-border bg-background">
+              <h2 className="text-sm font-semibold">番号と字下げ(体裁)</h2>
+              <Button size="sm" tone="quiet" onClick={onCloseStyleDialog}>閉じる</Button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-5">
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-sm font-semibold">
               <SlidersHorizontal className="w-4 h-4 text-primary" />
@@ -1186,6 +1198,8 @@ export function RightInspector({
                   </div>
                 );
               })}
+            </div>
+          </div>
             </div>
           </div>
         </div>

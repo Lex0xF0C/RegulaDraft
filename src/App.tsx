@@ -9,6 +9,7 @@ import { HelpSyntaxDialog } from './components/HelpSyntaxDialog';
 import { editorBridge, editorMenuItems, useEditorBridge } from './editor/editorBridge';
 import { revisionMark } from './utils/revisions';
 import { MenuBar, type MenuDef } from './components/MenuBar';
+import { PaneSplitter } from './components/PaneSplitter';
 import { StatusBar } from './components/StatusBar';
 import { ToolBar } from './components/ToolBar';
 import { OutlineTree } from './components/OutlineTree';
@@ -96,6 +97,24 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
   const [citationActiveArticleId, setCitationActiveArticleId] = useState<string | undefined>(undefined);
   const [clbKnowledgeOpen, setClbKnowledgeOpen] = useState(false);
   const [openMetaSignal, setOpenMetaSignal] = useState(0);
+  const [styleDialogOpen, setStyleDialogOpen] = useState(false);
+  // ペイン幅(左のアウトライン・右のインスペクタ)。境をドラッグして変え、この端末に保存する
+  const [paneW, setPaneW] = useState<{ outline: number; inspector: number }>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem('reguladraft_pane_widths') ?? '');
+      if (typeof v.outline === 'number' && typeof v.inspector === 'number') return v;
+    } catch {
+      // 既定値を使う
+    }
+    return { outline: 256, inspector: 400 };
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('reguladraft_pane_widths', JSON.stringify(paneW));
+    } catch {
+      // 保存できなくても動作には影響しない
+    }
+  }, [paneW]);
   const bridge = useEditorBridge();
   // 規程を切り替えたら、変更マークの基準の版の選択を外す
   useEffect(() => editorBridge.setBaseline(''), [activeDoc.id]);
@@ -354,6 +373,11 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
       ],
     },
     {
+      id: 'format',
+      label: '書式',
+      items: [{ label: '番号と字下げ…', disabled: activeScreen !== 'edit', onSelect: () => setStyleDialogOpen(true) }],
+    },
+    {
       id: 'view',
       label: '表示',
       items: [
@@ -468,7 +492,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
               [
                 { id: 'outline', label: '条文構成' },
                 { id: 'editor', label: '条文エディタ' },
-                { id: 'inspector', label: 'プレビュー / 定義 / 体裁' },
+                { id: 'inspector', label: '右パネル' },
               ] as const
             ).map((pane) => (
               <button
@@ -491,7 +515,8 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
             <div
               className={`${
                 mobilePane === 'outline' ? 'flex w-full' : 'hidden'
-              } lg:flex lg:w-64 xl:w-72 shrink-0 min-h-0 flex-col`}
+              } lg:flex lg:w-[var(--outline-w)] shrink-0 min-h-0 flex-col`}
+              style={{ ['--outline-w' as string]: `${paneW.outline}px` }}
             >
               <OutlineTree
                 doc={activeDoc}
@@ -509,6 +534,8 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
                 onAddAppendix={handleAddAppendix}
               />
             </div>
+
+            <PaneSplitter label="条文構成の幅" width={paneW.outline} min={180} max={480} side="left" onChange={(w) => setPaneW((p) => ({ ...p, outline: w }))} />
 
             <div
               className={`${
@@ -538,10 +565,13 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
               />
             </div>
 
+            <PaneSplitter label="右パネルの幅" width={paneW.inspector} min={300} max={720} side="right" onChange={(w) => setPaneW((p) => ({ ...p, inspector: w }))} />
+
             <div
               className={`${
                 mobilePane === 'inspector' ? 'flex w-full' : 'hidden'
-              } lg:flex lg:w-[430px] xl:w-[490px] shrink-0 min-h-0 flex-col`}
+              } lg:flex lg:w-[var(--inspector-w)] shrink-0 min-h-0 flex-col`}
+              style={{ ['--inspector-w' as string]: `${paneW.inspector}px` }}
             >
               <RightInspector
                 doc={activeDoc}
@@ -556,6 +586,8 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
                 onStatus={announce}
                 onGoToReview={() => setOverlay('review')}
                 selectedNodeId={selectedNodeId}
+                styleDialogOpen={styleDialogOpen}
+                onCloseStyleDialog={() => setStyleDialogOpen(false)}
               />
             </div>
           </div>
