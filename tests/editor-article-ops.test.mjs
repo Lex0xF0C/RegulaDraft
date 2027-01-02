@@ -72,4 +72,15 @@ describe('条の分割・結合・移動', () => {
       }
     }
   });
+  it('追加: 直後に空の条ができ、削除: 隣へカーソルが移る。最後の1条は消せない', () => {
+    const r = ops.insertArticleAfter(tree(), 'a1');
+    assert.equal(r.provisions[0].children.length, 3);
+    assert.equal(r.provisions[0].children[1].caption, '');
+    assert.equal(r.provisions[0].children[1].paragraphs[0].id, r.focusId);
+    const d = ops.deleteArticle(tree(), 'a2');
+    assert.equal(ids(d.provisions), 'c1[a1],c2[a3]');
+    assert.equal(d.focusId, 'a1p1');
+    const only = [{ kind: 'article', id: 'x', caption: '', paragraphs: [{ id: 'xp', content: '', items: [] }] }];
+    assert.equal(ops.deleteArticle(only, 'x'), null);
+  });
 });

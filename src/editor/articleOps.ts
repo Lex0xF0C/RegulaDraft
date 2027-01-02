@@ -115,3 +115,36 @@ export function moveArticle(nodes: ProvisionNode[], articleId: string, dir: -1 |
   const across = moveAcross(nodes);
   return across ? { provisions: across, focusId } : null;
 }
+
+/** 指定の条の直後に、空の新しい条を入れる */
+export function insertArticleAfter(nodes: ProvisionNode[], articleId: string): StructOpResult | null {
+  let focusId = '';
+  const out = withList(nodes, articleId, (list, idx) => {
+    if (list[idx].kind !== 'article') return null;
+    const para = { id: makeId('para'), content: '', items: [] };
+    focusId = para.id;
+    const created: ArticleNode = { kind: 'article', id: makeId('art'), caption: '', paragraphs: [para] };
+    const copy = list.slice();
+    copy.splice(idx + 1, 0, created);
+    return copy;
+  });
+  return out ? { provisions: out, focusId } : null;
+}
+
+/** 条を削除する。本則に条が1つしか残らないときは何もしない。カーソルは隣の条へ移る */
+export function deleteArticle(nodes: ProvisionNode[], articleId: string): StructOpResult | null {
+  let count = 0;
+  const walk = (ns: ProvisionNode[]) => ns.forEach((n) => (n.kind === 'article' ? count++ : walk(n.children)));
+  walk(nodes);
+  if (count <= 1) return null;
+  let focusId = '';
+  const out = withList(nodes, articleId, (list, idx) => {
+    if (list[idx].kind !== 'article') return null;
+    const near = list[idx + 1] ?? list[idx - 1];
+    focusId = near ? (near.kind === 'article' ? firstParaId(near) : near.id) : '';
+    const copy = list.slice();
+    copy.splice(idx, 1);
+    return copy;
+  });
+  return out ? { provisions: out, focusId } : null;
+}

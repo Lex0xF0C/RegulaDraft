@@ -8,7 +8,7 @@ import { EditorView } from 'prosemirror-view';
 import type { ArticleNode, ComputedNumberInfo, LegalDocument, ProvisionNode } from '../types/legal';
 import { updateArticleInDoc, updateContainerInDoc } from '../utils/provisionOps';
 import { articleToPm, pmToArticle, provisionsToPmDoc } from './convert';
-import { mergeWithNext, moveArticle, splitArticleAt, type StructOpResult } from './articleOps';
+import { deleteArticle, insertArticleAfter, mergeWithNext, moveArticle, splitArticleAt, type StructOpResult } from './articleOps';
 import { buildDocDecorations } from './numberDecorations';
 import { backspaceAtStart, enterAt, shiftTabAt, tabAt, type OpResult } from './ops';
 import { buildSchema } from './schema';
@@ -102,6 +102,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
   const sig = useRef('');
   const pendingFocus = useRef<string | null>(null);
   const [message, setMessage] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const currentArticle = (view: EditorView) => {
     const $f = view.state.selection.$from;
@@ -139,6 +140,19 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       const c = v && currentArticle(v);
       if (!c) return setMessage('条の中にカーソルを置いてください');
       runStruct((p) => mergeWithNext(p, c.id), '次の条と結合しました', '結合できません(同じ区分内の次の条がありません)');
+    },
+    add: () => {
+      const v = viewRef.current;
+      const c = v && currentArticle(v);
+      if (!c) return setMessage('条の中にカーソルを置いてください');
+      runStruct((p) => insertArticleAfter(p, c.id), '直後に新しい条を追加しました', '追加できません');
+    },
+    remove: () => {
+      const v = viewRef.current;
+      const c = v && currentArticle(v);
+      setConfirmDelete(false);
+      if (!c) return setMessage('条の中にカーソルを置いてください');
+      runStruct((p) => deleteArticle(p, c.id), '条を削除しました(版の履歴から復元できます)', '削除できません(最後の1条は消せません)');
     },
     move: (dir: -1 | 1) => {
       const v = viewRef.current;
@@ -348,6 +362,16 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
         <button type="button" onClick={act.merge} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">次の条と結合</button>
         <button type="button" onClick={() => act.move(-1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">条を上へ(Alt+↑)</button>
         <button type="button" onClick={() => act.move(1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">条を下へ(Alt+↓)</button>
+        <button type="button" onClick={act.add} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この条の後ろに条を追加</button>
+        {confirmDelete ? (
+          <span className="inline-flex items-center gap-1">
+            <span className="text-accent">この条を削除しますか?</span>
+            <button type="button" onClick={act.remove} className="px-2 py-1 rounded-control border border-accent text-accent cursor-pointer">削除する</button>
+            <button type="button" onClick={() => setConfirmDelete(false)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">やめる</button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setConfirmDelete(true)} className="px-2 py-1 rounded-control border border-border bg-surface text-accent cursor-pointer">この条を削除</button>
+        )}
         <span role="status" aria-live="polite" className="text-muted">{message}</span>
       </div>
       <div ref={hostRef} className="pm-host pm-doc rounded-control border border-border bg-surface px-3" />
