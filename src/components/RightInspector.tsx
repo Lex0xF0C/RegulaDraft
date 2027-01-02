@@ -1,3 +1,4 @@
+import { editorBridge } from '../editor/editorBridge';
 import {
   AlertCircle,
   ArrowRight,
@@ -47,7 +48,9 @@ import { MistakePreventionPanel } from './MistakePreventionPanel';
 import { ReviewPanel } from './ReviewPanel';
 import { countOpenAnnotations } from '../utils/annotations';
 
-type InspectorTab = 'preview' | 'validation' | 'review' | 'entities' | 'style';
+const setPanelHost = (el: HTMLElement | null) => editorBridge.setPanelHost(el);
+
+type InspectorTab = 'article' | 'preview' | 'validation' | 'review' | 'entities' | 'style';
 
 interface RightInspectorProps {
   doc: LegalDocument;
@@ -264,7 +267,7 @@ export function RightInspector({
   onStatus,
   selectedNodeId,
 }: RightInspectorProps) {
-  const [activeTab, setActiveTab] = useState<InspectorTab>('preview');
+  const [activeTab, setActiveTab] = useState<InspectorTab>('article');
   const handleApplyPreventionFix = (issue: PreventionIssue) => {
     onChangeDoc((prev) => applyPreventionFixToDocument(prev, issue));
     onStatus(`ミス防止修正を適用しました: ${issue.title}`);
@@ -405,6 +408,7 @@ export function RightInspector({
     });
 
   const tabs: { id: InspectorTab; label: string; badge?: number }[] = [
+    { id: 'article', label: 'この条' },
     { id: 'preview', label: '公布プレビュー' },
     {
       id: 'validation',
@@ -453,6 +457,13 @@ export function RightInspector({
           );
         })}
       </div>
+
+      {/* この条: 本文エディタが、カーソルのある条の設定・記入ガイド・確認事項・用語・引用をここへ描く */}
+      {activeTab === 'article' && (
+        <div className="flex-1 min-h-0 overflow-y-auto p-3">
+          <div ref={setPanelHost} />
+        </div>
+      )}
 
       {/* Validation Tab: 編集しながら機械検証を確認・ワンクリック修正 */}
       {activeTab === 'validation' && (

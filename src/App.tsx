@@ -6,6 +6,8 @@ import { type AddDocumentMode, DocumentAddDialog } from './components/DocumentAd
 import { saveJsonToFile, supportsFileSave } from './utils/fileSave';
 import { RevisionDiffDialog } from './components/RevisionDiffDialog';
 import { HelpSyntaxDialog } from './components/HelpSyntaxDialog';
+import { editorBridge, editorMenuItems, useEditorBridge } from './editor/editorBridge';
+import { revisionMark } from './utils/revisions';
 import { MenuBar, type MenuDef } from './components/MenuBar';
 import { StatusBar } from './components/StatusBar';
 import { ToolBar } from './components/ToolBar';
@@ -93,6 +95,11 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
   const [citationDialogOpen, setCitationDialogOpen] = useState(false);
   const [citationActiveArticleId, setCitationActiveArticleId] = useState<string | undefined>(undefined);
   const [clbKnowledgeOpen, setClbKnowledgeOpen] = useState(false);
+  const [openMetaSignal, setOpenMetaSignal] = useState(0);
+  const bridge = useEditorBridge();
+  // 規程を切り替えたら、変更マークの基準の版の選択を外す
+  useEffect(() => editorBridge.setBaseline(''), [activeDoc.id]);
+  const editorItems = editorMenuItems(activeScreen === 'edit' ? bridge.commands : null, activeScreen === 'edit' ? bridge.caps : null);
 
 
   const numbers = useMemo(() => computeDocumentNumbers(activeDoc), [activeDoc]);
@@ -320,7 +327,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
       label: 'ファイル',
       items: [
         { label: '新規・取込…', onSelect: () => openAddDialog('new_draft') },
-        { label: '規程情報…', onSelect: () => { setActiveScreen('edit'); setSelectedNodeId('doc-meta'); setMobilePane('editor'); } },
+        { label: '規程情報…', onSelect: () => { setActiveScreen('edit'); setMobilePane('editor'); setOpenMetaSignal((n) => n + 1); } },
         { type: 'separator' },
         { label: 'JSONバックアップ(この規程)', onSelect: handleExportJson },
         { label: '全件バックアップ', onSelect: handleExportSuiteBackup },
@@ -330,10 +337,13 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
         { label: '初期セットに戻す…', onSelect: confirmResetSeed },
       ],
     },
+    { id: 'edit', label: '編集', items: editorItems.edit },
     {
       id: 'insert',
       label: '挿入',
       items: [
+        ...editorItems.insert,
+        { type: 'separator' },
         { label: '条を末尾に追加', onSelect: () => { setActiveScreen('edit'); handleAddArticleAtEnd(); } },
         { label: '章を追加', onSelect: () => { setActiveScreen('edit'); handleAddContainer('chapter'); } },
         { label: '節を追加', onSelect: () => { setActiveScreen('edit'); handleAddContainer('section'); } },
@@ -349,6 +359,13 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
       items: [
         { label: '文書一覧', checked: activeScreen === 'suite', onSelect: () => { setOverlay(null); setActiveScreen('suite'); } },
         { label: '執筆', checked: activeScreen === 'edit', onSelect: () => { setOverlay(null); setActiveScreen('edit'); } },
+        { type: 'separator' },
+        { label: '変更箇所を表示しない', disabled: (activeDoc.revisions?.length ?? 0) === 0, checked: bridge.baselineRevId === '', onSelect: () => editorBridge.setBaseline('') },
+        ...(activeDoc.revisions ?? []).map((r) => ({
+          label: `変更箇所を表示: ${revisionMark(r)} ${r.revisionName}`,
+          checked: bridge.baselineRevId === r.id,
+          onSelect: () => { setActiveScreen('edit'); editorBridge.setBaseline(r.id); },
+        })),
       ],
     },
     {
@@ -388,6 +405,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
           setActiveScreen(sc);
         }}
         onNewDoc={() => openAddDialog('new_draft')}
+        editor={activeScreen === 'edit' ? { commands: bridge.commands, caps: bridge.caps } : null}
         onAddArticle={() => {
           setActiveScreen('edit');
           handleAddArticleAtEnd();
@@ -515,6 +533,8 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
                 onStartRevision={handleStartRevision}
                 onFinalizeRevision={handleFinalizeRevision}
                 onOpenRevisionDiff={() => setDiffDialogOpen(true)}
+                onStatus={announce}
+                openMetaSignal={openMetaSignal}
               />
             </div>
 
@@ -687,7 +707,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
 
       <StatusBar
         doc={activeDoc}
-        positionLabel={selectedNodeId ? (numbers.get(selectedNodeId)?.displayLabel ?? null) : null}
+        positionLabel={activeScreen === 'edit' ? (bridge.caps?.positionLabel ?? (selectedNodeId ? (numbers.get(selectedNodeId)?.displayLabel ?? null) : null)) : null}
         errors={issueSummary.errors}
         warnings={issueSummary.warnings}
         message={statusMessage}

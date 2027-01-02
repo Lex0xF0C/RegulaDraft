@@ -1,4 +1,5 @@
-import { FilePlus2, GitCompare, Layers, PenLine, Plus, ShieldAlert } from 'lucide-react';
+import { ArrowDown, ArrowUp, FilePlus2, GitCompare, Layers, PenLine, Plus, Scissors, ShieldAlert } from 'lucide-react';
+import type { EditorCaps, EditorCommands } from '../editor/editorBridge';
 import type { LegalDocument } from '../types/legal';
 import { Button, selectClassName } from './ui';
 
@@ -14,12 +15,15 @@ interface ToolBarProps {
   onSetScreen: (s: ToolBarScreen) => void;
   onNewDoc: () => void;
   onAddArticle: () => void;
+  /** 執筆画面のとき、本文エディタの命令と状態 */
+  editor: { commands: EditorCommands | null; caps: EditorCaps | null } | null;
   onOpenReview: () => void;
   onOpenPublish: () => void;
 }
 
 /** ツールバー(1段)。よく使う命令だけ。全部の命令はメニューバーにある。 */
 export function ToolBar(p: ToolBarProps) {
+  const hasArt = !!p.editor?.commands && !!p.editor.caps?.hasArticle;
   return (
     <div role="toolbar" aria-label="ツールバー" className="shrink-0 h-9 flex items-center gap-1.5 px-2 bg-background border-b border-border">
       <select
@@ -69,9 +73,21 @@ export function ToolBar(p: ToolBarProps) {
       {p.screen === 'edit' && (
         <>
           <span className="w-px h-5 bg-border mx-1" aria-hidden="true" />
-          <Button size="sm" tone="quiet" onClick={p.onAddArticle} title="末尾に条を追加">
+          <Button size="sm" tone="quiet" onClick={() => (p.editor?.commands && p.editor.caps?.hasArticle ? p.editor.commands.addArticle() : p.onAddArticle())} title="カーソルのある条の後ろに条を追加(条にカーソルがないときは末尾)">
             <Plus className="w-3.5 h-3.5" />
             <span className="hidden md:inline">条を追加</span>
+          </Button>
+          <Button size="sm" tone="quiet" disabled={!hasArt} onClick={() => p.editor?.commands?.split()} title="カーソルのある項から条を分ける">
+            <Scissors className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">分割</span>
+          </Button>
+          <Button size="sm" tone="quiet" disabled={!hasArt} onClick={() => p.editor?.commands?.moveArticle(-1)} title="条を上へ(Alt+↑)">
+            <ArrowUp className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">上へ</span>
+          </Button>
+          <Button size="sm" tone="quiet" disabled={!hasArt} onClick={() => p.editor?.commands?.moveArticle(1)} title="条を下へ(Alt+↓)">
+            <ArrowDown className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">下へ</span>
           </Button>
         </>
       )}

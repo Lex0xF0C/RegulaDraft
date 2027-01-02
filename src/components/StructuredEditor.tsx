@@ -7,7 +7,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { revisionMark } from '../utils/revisions';
+import { useEditorBridge } from '../editor/editorBridge';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 const ProseDocumentEditor = lazy(() => import('../editor/ProseDocumentEditor'));
@@ -46,6 +46,9 @@ interface StructuredEditorProps {
   onStartRevision?: () => void;
   onFinalizeRevision?: () => void;
   onOpenRevisionDiff?: () => void;
+  onStatus?: (message: string) => void;
+  /** ファイル>規程情報 で増える。変わるたびに規程情報の画面を開く */
+  openMetaSignal?: number;
 }
 
 
@@ -61,9 +64,10 @@ export function StructuredEditor({
   onStartRevision,
   onFinalizeRevision,
   onOpenRevisionDiff,
+  onStatus,
+  openMetaSignal,
 }: StructuredEditorProps) {
-  const [baselineRevId, setBaselineRevId] = useState('');
-  useEffect(() => setBaselineRevId(''), [doc.id]);
+  const { baselineRevId } = useEditorBridge();
   const [activePopupTermId, setActivePopupTermId] = useState<string | null>(null);
   const [jumpRequest, setJumpRequest] = useState<{ id: string; n: number } | null>(null);
   const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -131,7 +135,8 @@ export function StructuredEditor({
   );
 
   return (
-    <main className="flex-1 min-w-0 overflow-y-auto bg-background p-4 sm:p-5 space-y-5">
+    <main className="flex-1 min-w-0 overflow-y-auto bg-background p-3 sm:p-4">
+      <div className="mx-auto max-w-4xl bg-surface border border-border px-6 sm:px-10 py-6 space-y-5">
       <DocumentMetaPanel
         doc={doc}
         allDocs={allDocs}
@@ -139,6 +144,7 @@ export function StructuredEditor({
         onStartRevision={onStartRevision}
         onFinalizeRevision={onFinalizeRevision}
         onOpenRevisionDiff={onOpenRevisionDiff}
+        openMetaSignal={openMetaSignal}
         registerRef={(el) => {
           nodeRefs.current['doc-meta'] = el;
         }}
@@ -146,26 +152,8 @@ export function StructuredEditor({
 
       {/* Main Provisions */}
       <section aria-label="本則エディタ" className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-foreground">本則</h2>
-          {(doc.revisions?.length ?? 0) > 0 && (
-            <label className="flex items-center gap-1 text-xs text-muted">
-              変更箇所を表示(基準の版)
-              <select
-                value={baselineRevId}
-                onChange={(e) => setBaselineRevId(e.target.value)}
-                className="rounded-control border border-border bg-background px-1 py-0.5 text-xs text-foreground"
-              >
-                <option value="">表示しない</option>
-                {(doc.revisions ?? []).map((r) => (
-                  <option key={r.id} value={r.id}>{revisionMark(r)} {r.revisionName}</option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
         <Suspense fallback={<p className="text-sm text-muted">エディタを読み込み中…</p>}>
-          <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} jumpRequest={jumpRequest} issues={issuesByArticle} issueTargets={issueTargets} baseline={baselineDoc} allDocs={allDocs} audits={audits} definitions={resolvedDefinitions} onSelectTerm={setActivePopupTermId} onOpenCitationLink={onOpenCitationLink} onSelectDocument={onSelectDocument} />
+          <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} jumpRequest={jumpRequest} issues={issuesByArticle} issueTargets={issueTargets} baseline={baselineDoc} allDocs={allDocs} audits={audits} definitions={resolvedDefinitions} onSelectTerm={setActivePopupTermId} onOpenCitationLink={onOpenCitationLink} onSelectDocument={onSelectDocument} onStatus={onStatus} />
         </Suspense>
       </section>
 
@@ -173,34 +161,6 @@ export function StructuredEditor({
       <section aria-label="附則エディタ" className="space-y-3 pt-2">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-foreground">附則</h2>
-          <Button
-            size="sm"
-            tone="quiet"
-            onClick={() =>
-              onChangeDoc((prev) => ({
-                ...prev,
-                supplProvisions: [
-                  ...prev.supplProvisions,
-                  {
-                    id: makeId('suppl'),
-                    title: '附則',
-                    articles: [],
-                    paragraphs: [
-                      {
-                        id: makeId('sp_p'),
-                        content: 'この規程は、令和8年4月1日から施行する。',
-                        items: [],
-                      },
-                    ],
-                  },
-                ],
-                updatedAt: new Date().toISOString(),
-              }))
-            }
-          >
-            <Plus className="w-3.5 h-3.5" />
-            附則を追加
-          </Button>
         </div>
 
         {doc.supplProvisions.map((suppl: SupplProvisionBlock) => (
@@ -282,6 +242,7 @@ export function StructuredEditor({
               onSelectTerm={setActivePopupTermId}
               onOpenCitationLink={onOpenCitationLink}
               onSelectDocument={onSelectDocument}
+              onStatus={onStatus}
             />
           </Surface>
         ))}
@@ -605,6 +566,7 @@ export function StructuredEditor({
           </div>
         </div>
       )}
+      </div>
     </main>
   );
 }

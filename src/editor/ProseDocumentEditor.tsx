@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { baseKeymap } from 'prosemirror-commands';
 import { history, redo, undo } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
@@ -18,6 +19,8 @@ import type { DocumentAudits } from '../utils/articleIssues';
 import type { ResolvedTermDefinition } from '../utils/termDefinitions';
 import { backspaceAtStart, deleteElementAt, enterAt, pasteLinesAt, shiftTabAt, tabAt, type OpResult } from './ops';
 import { buildSchema } from './schema';
+import { ContextMenu } from '../components/ContextMenu';
+import { editorBridge, editorMenuItems, useEditorBridge, type EditorCaps, type EditorCommands } from './editorBridge';
 
 /**
  * 本則全体を1つのエディタで編集する(試験版)。
@@ -50,6 +53,8 @@ interface Props {
   jumpRequest?: { id: string; n: number } | null;
   /** false のとき区分(章など)の操作を出さない(附則用) */
   sections?: boolean;
+  /** 操作結果のメッセージ(ステータスバーに出す) */
+  onStatus?: (message: string) => void;
 }
 
 type Unit = { id: string; kind: 'article' | 'title'; node: PmNode; pos: number; end: number };
@@ -111,21 +116,22 @@ function findByIdPos(doc: PmNode, id: string, types: string[]): number | null {
 
 const bodyOf = (a: { caption: string; paragraphs: unknown }) => JSON.stringify([a.caption, a.paragraphs]);
 
-export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, jumpRequest, sections = true, issues, issueTargets, baseline = null, allDocs = [], audits, definitions, onSelectTerm, onOpenCitationLink, onSelectDocument }: Props) {
+export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, jumpRequest, sections = true, issues, issueTargets, baseline = null, allDocs = [], audits, definitions, onSelectTerm, onOpenCitationLink, onSelectDocument, onStatus }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const changes = useMemo(() => (baseline ? buildChangeMap(baseline, doc) : undefined), [baseline, doc]);
-  const live = useRef({ doc, numbers, onChangeDoc, issues, issueTargets, definitions, onSelectTerm, changes });
-  live.current = { doc, numbers, onChangeDoc, issues, issueTargets, definitions, onSelectTerm, changes };
+  const live = useRef({ doc, numbers, onChangeDoc, issues, issueTargets, definitions, onSelectTerm, changes, onStatus });
+  live.current = { doc, numbers, onChangeDoc, issues, issueTargets, definitions, onSelectTerm, changes, onStatus };
   const styleKey = useRef('');
   styleKey.current = JSON.stringify(doc.style);
   const emitted = useRef(new Map<string, unknown>());
   const seen = useRef(new Map<string, unknown>());
   const sig = useRef('');
   const pendingFocus = useRef<string | null>(null);
-  const [message, setMessage] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [confirmDeleteSection, setConfirmDeleteSection] = useState(false);
+  const setMessage = (m: string) => live.current.onStatus?.(m);
+  const edId = useId();
+  const bridge = useEditorBridge();
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
   /** カーソルのある条・区分(条の設定パネルと区分の操作の対象) */
   const [cursor, setCursor] = useState<{ articleId: string | null; containerId: string | null; elementId: string | null; selectedText: string }>({ articleId: null, containerId: null, elementId: null, selectedText: '' });
 
@@ -203,8 +209,8 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
     remove: () => {
       const v = viewRef.current;
       const c = v && currentArticle(v);
-      setConfirmDelete(false);
       if (!c) return setMessage('条の中にカーソルを置いてください');
+      if (!window.confirm('この条を削除しますか?(版の履歴から復元できます)')) return;
       runStruct((p) => deleteArticle(p, c.id), '条を削除しました(版の履歴から復元できます)', '削除できません(最後の1条は消せません)');
     },
     removeElement: () => {
@@ -222,8 +228,8 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       runStruct((p) => insertContainerAfter(p, cursor.containerId, level), '区分を追加しました(見出しを入力してください)', '追加できません');
     },
     removeSection: () => {
-      setConfirmDeleteSection(false);
       if (!cursor.containerId) return setMessage('区分(章など)の中にカーソルを置いてください');
+      if (!window.confirm('この区分を中の条ごと削除しますか?(版の履歴から復元できます)')) return;
       const id = cursor.containerId;
       runStruct((p) => deleteContainer(p, id), '区分を中の条ごと削除しました(版の履歴から復元できます)', '削除できません(本則の条がなくなる削除はできません)');
     },
@@ -275,6 +281,43 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
   }
   const actRef = useRef(act);
   actRef.current = act;
+  const commands = useMemo<EditorCommands>(() => {
+    const a = () => actRef.current;
+    const withView = (fn: (v: EditorView) => void) => () => {
+      const v = viewRef.current;
+      if (v) fn(v);
+    };
+    return {
+      undo: withView((v) => { undo(v.state, v.dispatch); v.focus(); }),
+      redo: withView((v) => { redo(v.state, v.dispatch); v.focus(); }),
+      split: () => a().split(),
+      merge: () => a().merge(),
+      addArticle: () => a().add(),
+      addBranch: () => a().addBranch(),
+      moveArticle: (d) => a().move(d),
+      removeArticle: () => a().remove(),
+      removeElement: () => a().removeElement(),
+      addSection: () => a().addSection(),
+      moveSection: (d) => a().moveSection(d),
+      removeSection: () => a().removeSection(),
+      appendIn: (k) => a().appendIn(k),
+      addRequired: () => a().addRequired(),
+      changeLevel: (l) => a().changeSectionLevel(l),
+      focus: withView((v) => v.focus()),
+    };
+  }, []);
+  // 本則のエディタは、まだ誰も使っていなければ自動で操作の対象になる。附則は、カーソルを置いたとき対象になる
+  useEffect(() => {
+    if (sections && !editorBridge.getActiveId()) editorBridge.activate(edId, commands);
+    return () => editorBridge.release(edId);
+  }, []);
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const on = () => editorBridge.activate(edId, commands);
+    host.addEventListener('focusin', on);
+    return () => host.removeEventListener('focusin', on);
+  }, []);
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -556,127 +599,131 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
     live.current.onChangeDoc((prev) => updateArticleInDoc(prev, currentArt.id, (a) => ({ ...a, ...patch })));
   };
 
+  const isActive = bridge.activeId === edId;
+  const lvl = cursorLevel();
+  const paraIdx = currentArt && cursor.elementId ? currentArt.paragraphs.findIndex((p) => p.id === cursor.elementId) : -1;
+  useEffect(() => {
+    if (!isActive) return;
+    const caps: EditorCaps = {
+      sections,
+      hasArticle: !!cursor.articleId,
+      hasContainer: !!cursor.containerId,
+      hasElement: !!cursor.elementId,
+      canAppendArticle: !!cursor.containerId && articleAllowedIn(profile, lvl),
+      canAppendContainer: !!cursor.containerId && allowedChildLevels(profile, lvl).length > 0,
+      missingRequired: missingRequired.length,
+      profileLabel: profile.label,
+      level: lvl,
+      levelChoices: (cursor.containerId && lvl ? levelChoices(profile, findParentLevel(doc.provisions, cursor.containerId, null) ?? null, lvl) : (Object.keys(CONTAINER_LEVEL_LABELS) as ContainerLevel[])).map((l) => ({ level: l, label: CONTAINER_LEVEL_LABELS[l].ja })),
+      positionLabel: cursor.articleId ? `${numbers.get(cursor.articleId)?.displayLabel ?? '条'}${paraIdx >= 0 && (currentArt?.paragraphs.length ?? 0) > 1 ? ` 第${paraIdx + 1}項` : ''}` : null,
+    };
+    editorBridge.publishCaps(edId, caps);
+  });
+
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-xs" role="toolbar" aria-label="条の操作">
-        <button type="button" onClick={act.split} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">カーソルの項から条を分ける</button>
-        <button type="button" onClick={act.merge} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">次の条と結合</button>
-        <button type="button" onClick={() => act.move(-1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">条を上へ(Alt+↑)</button>
-        <button type="button" onClick={() => act.move(1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">条を下へ(Alt+↓)</button>
-        {sections && (
-          <>
-        <button type="button" onClick={() => act.moveSection(-1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分(章など)を上へ</button>
-        <button type="button" onClick={() => act.moveSection(1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分を下へ</button>
-          </>
-        )}
-        <button type="button" onClick={act.addBranch} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この条の直後に枝番の条を挿入</button>
-        <button type="button" onClick={act.add} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この条の後ろに条を追加</button>
-        {confirmDelete ? (
-          <span className="inline-flex items-center gap-1">
-            <span className="text-accent">この条を削除しますか?</span>
-            <button type="button" onClick={act.remove} className="px-2 py-1 rounded-control border border-accent text-accent cursor-pointer">削除する</button>
-            <button type="button" onClick={() => setConfirmDelete(false)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">やめる</button>
-          </span>
-        ) : (
-          <button type="button" onClick={() => setConfirmDelete(true)} className="px-2 py-1 rounded-control border border-border bg-surface text-accent cursor-pointer">この条を削除</button>
-        )}
-        <span role="status" aria-live="polite" className="text-muted">{message}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-xs" role="toolbar" aria-label="項・号と区分の操作">
-        <button type="button" onClick={act.removeElement} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この項・号を削除</button>
-        {sections && (
-          <>
-        <span className="text-muted">区分:</span>
-        <select
-          aria-label="区分の種類"
-          disabled={!cursor.containerId}
-          value={cursorLevel() ?? ''}
-          onChange={(e) => act.changeSectionLevel(e.target.value as ContainerLevel)}
-          className="rounded-control border border-border bg-surface px-1 py-1"
-        >
-          {cursor.containerId ? null : <option value="">(区分の外)</option>}
-          {(cursor.containerId && cursorLevel() ? levelChoices(profile, findParentLevel(doc.provisions, cursor.containerId, null) ?? null, cursorLevel()!) : (Object.keys(CONTAINER_LEVEL_LABELS) as ContainerLevel[])).map((l) => (
-            <option key={l} value={l}>{CONTAINER_LEVEL_LABELS[l].ja}</option>
-          ))}
-        </select>
-        <button type="button" disabled={!cursor.containerId || !articleAllowedIn(profile, cursorLevel())} title={cursor.containerId && !articleAllowedIn(profile, cursorLevel()) ? `「${profile.label}」では、この区分の直下に条は置けません` : undefined} onClick={() => act.appendIn('article')} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer disabled:opacity-50">この区分の中に条を追加</button>
-        <button type="button" disabled={!cursor.containerId || allowedChildLevels(profile, cursorLevel()).length === 0} title={cursor.containerId && allowedChildLevels(profile, cursorLevel()).length === 0 ? `「${profile.label}」では、この区分の中に下位の区分は置けません` : undefined} onClick={() => act.appendIn('container')} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer disabled:opacity-50">この区分の中に下位の区分を追加</button>
-        {currentContainer && (
-          <label className="inline-flex items-center gap-1 cursor-pointer">
-            <input type="checkbox" checked={Boolean(currentContainer.isBranch)} onChange={(e) => live.current.onChangeDoc((prev) => updateContainerInDoc(prev, currentContainer.id, (c) => ({ ...c, isBranch: e.target.checked, manualBranch: e.target.checked ? c.manualBranch || String(prev.style.branchStartFrom) : c.manualBranch })))} />
-            区分の枝番
-          </label>
-        )}
-        {missingRequired.length > 0 && (
-          <button type="button" onClick={act.addRequired} title={missingRequired.map((m) => m.label).join('・')} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">{`「${profile.label}」の必須の条を追加(${missingRequired.length}件)`}</button>
-        )}
-        <button type="button" onClick={act.addSection} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分を追加</button>
-        {confirmDeleteSection ? (
-          <span className="inline-flex items-center gap-1">
-            <span className="text-accent">この区分を中の条ごと削除しますか?</span>
-            <button type="button" onClick={act.removeSection} className="px-2 py-1 rounded-control border border-accent text-accent cursor-pointer">削除する</button>
-            <button type="button" onClick={() => setConfirmDeleteSection(false)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">やめる</button>
-          </span>
-        ) : (
-          <button type="button" disabled={!cursor.containerId} onClick={() => setConfirmDeleteSection(true)} className="px-2 py-1 rounded-control border border-border bg-surface text-accent cursor-pointer disabled:opacity-50">この区分を削除</button>
-        )}
-          </>
-        )}
-      </div>
-      {currentArt && (
-        <div className="flex flex-wrap items-center gap-3 text-xs rounded-control border border-border bg-background px-2 py-1.5" role="group" aria-label="この条の設定">
-          <span className="font-medium">この条の設定({numbers.get(currentArt.id)?.displayLabel ?? '条'}):</span>
-          <label className="inline-flex items-center gap-1 cursor-pointer">
-            <input type="checkbox" checked={Boolean(currentArt.isBranch)} onChange={(e) => patchArticle({ isBranch: e.target.checked, manualBranch: e.target.checked ? currentArt.manualBranch ?? String(doc.style.branchStartFrom) : currentArt.manualBranch })} />
-            枝番
-          </label>
-          {currentArt.isBranch && (
-            <input type="text" aria-label="枝番指定" value={currentArt.manualBranch ?? ''} onChange={(e) => patchArticle({ manualBranch: e.target.value })} placeholder="2 または 2の2" className="w-24 rounded-control border border-border bg-surface px-2 py-0.5 tabular-nums" />
+      {isActive && bridge.panelHost && createPortal(
+        <div className="space-y-3 text-xs">
+          {currentArt ? (
+            <>
+              <div className="space-y-2 rounded-control border border-border bg-background px-2 py-2" role="group" aria-label="この条の設定">
+                <div className="font-medium">この条の設定({numbers.get(currentArt.id)?.displayLabel ?? '条'})</div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-1 cursor-pointer">
+                    <input type="checkbox" checked={Boolean(currentArt.isBranch)} onChange={(e) => patchArticle({ isBranch: e.target.checked, manualBranch: e.target.checked ? currentArt.manualBranch ?? String(doc.style.branchStartFrom) : currentArt.manualBranch })} />
+                    枝番
+                  </label>
+                  {currentArt.isBranch && (
+                    <input type="text" aria-label="枝番指定" value={currentArt.manualBranch ?? ''} onChange={(e) => patchArticle({ manualBranch: e.target.value })} placeholder="2 または 2の2" className="w-24 rounded-control border border-border bg-surface px-2 py-0.5 tabular-nums" />
+                  )}
+                  <label className="inline-flex items-center gap-1 cursor-pointer text-accent">
+                    <input type="checkbox" checked={Boolean(currentArt.isDeleted)} onChange={(e) => patchArticle({ isDeleted: e.target.checked })} />
+                    削除扱い
+                  </label>
+                  <label className="inline-flex items-center gap-1">
+                    役割
+                    <select aria-label="条の機能役割" value={currentArt.semanticRole ?? 'general'} onChange={(e) => patchArticle({ semanticRole: e.target.value as ArticleSemanticRole })} className="rounded-control border border-border bg-surface px-1 py-0.5">
+                      <option value="general">通常</option>
+                      <option value="definition">定義条項</option>
+                      <option value="delegation">委任条項</option>
+                      <option value="penalty">罰則・制裁</option>
+                    </select>
+                  </label>
+                </div>
+                {currentItem && (
+                  <div className="flex flex-wrap items-center gap-3 border-t border-border pt-2" role="group" aria-label="この号の設定">
+                    <span className="font-medium">この号の設定:</span>
+                    <label className="inline-flex items-center gap-1 cursor-pointer">
+                      <input type="checkbox" checked={Boolean(currentItem.isBranch)} onChange={(e) => patchItem({ isBranch: e.target.checked, manualBranch: e.target.checked ? currentItem.manualBranch || String(doc.style.branchStartFrom) : null })} />
+                      号の枝番
+                    </label>
+                    <label className="inline-flex items-center gap-1 cursor-pointer text-accent">
+                      <input type="checkbox" checked={Boolean(currentItem.isDeleted)} onChange={(e) => patchItem({ isDeleted: e.target.checked })} />
+                      削除
+                    </label>
+                  </div>
+                )}
+                {sections && currentContainer && (
+                  <div className="flex flex-wrap items-center gap-3 border-t border-border pt-2" role="group" aria-label="この区分の設定">
+                    <span className="font-medium">この区分({currentContainer.title || '無題'}):</span>
+                    <label className="inline-flex items-center gap-1">
+                      種類
+                      <select aria-label="区分の種類" value={lvl ?? ''} onChange={(e) => act.changeSectionLevel(e.target.value as ContainerLevel)} className="rounded-control border border-border bg-surface px-1 py-0.5">
+                        {(bridge.caps?.levelChoices ?? []).map((c) => (
+                          <option key={c.level} value={c.level}>{c.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="inline-flex items-center gap-1 cursor-pointer">
+                      <input type="checkbox" checked={Boolean(currentContainer.isBranch)} onChange={(e) => live.current.onChangeDoc((prev) => updateContainerInDoc(prev, currentContainer.id, (c) => ({ ...c, isBranch: e.target.checked, manualBranch: e.target.checked ? c.manualBranch || String(prev.style.branchStartFrom) : c.manualBranch })))} />
+                      区分の枝番
+                    </label>
+                  </div>
+                )}
+              </div>
+              {audits && (
+                <WholeEditorPanel
+                  doc={doc}
+                  allDocs={allDocs}
+                  article={currentArt}
+                  label={numbers.get(currentArt.id)?.displayLabel ?? '条'}
+                  elementId={cursor.elementId}
+                  selectedText={cursor.selectedText}
+                  audits={audits}
+                  profile={profile}
+                  onChangeDoc={onChangeDoc}
+                  onOpenCitationLink={onOpenCitationLink}
+                  onSelectDocument={onSelectDocument}
+                />
+              )}
+            </>
+          ) : (
+            <p className="text-muted">本文の条にカーソルを置くと、この条の設定・記入ガイド・確認事項・用語・引用がここに出ます。</p>
           )}
-          <label className="inline-flex items-center gap-1 cursor-pointer text-accent">
-            <input type="checkbox" checked={Boolean(currentArt.isDeleted)} onChange={(e) => patchArticle({ isDeleted: e.target.checked })} />
-            削除扱い
-          </label>
-          <label className="inline-flex items-center gap-1">
-            役割
-            <select aria-label="条の機能役割" value={currentArt.semanticRole ?? 'general'} onChange={(e) => patchArticle({ semanticRole: e.target.value as ArticleSemanticRole })} className="rounded-control border border-border bg-surface px-1 py-0.5">
-              <option value="general">通常</option>
-              <option value="definition">定義条項</option>
-              <option value="delegation">委任条項</option>
-              <option value="penalty">罰則・制裁</option>
-            </select>
-          </label>
-        </div>
+        </div>,
+        bridge.panelHost
       )}
-      {currentItem && (
-        <div className="flex flex-wrap items-center gap-3 text-xs rounded-control border border-border bg-background px-2 py-1.5" role="group" aria-label="この号の設定">
-          <span className="font-medium">この号の設定:</span>
-          <label className="inline-flex items-center gap-1 cursor-pointer">
-            <input type="checkbox" checked={Boolean(currentItem.isBranch)} onChange={(e) => patchItem({ isBranch: e.target.checked, manualBranch: e.target.checked ? currentItem.manualBranch || String(doc.style.branchStartFrom) : null })} />
-            号の枝番
-          </label>
-          <label className="inline-flex items-center gap-1 cursor-pointer text-accent">
-            <input type="checkbox" checked={Boolean(currentItem.isDeleted)} onChange={(e) => patchItem({ isDeleted: e.target.checked })} />
-            削除
-          </label>
-        </div>
-      )}
-      {currentArt && audits && (
-        <WholeEditorPanel
-          doc={doc}
-          allDocs={allDocs}
-          article={currentArt}
-          label={numbers.get(currentArt.id)?.displayLabel ?? '条'}
-          elementId={cursor.elementId}
-          selectedText={cursor.selectedText}
-          audits={audits}
-          profile={profile}
-          onChangeDoc={onChangeDoc}
-          onOpenCitationLink={onOpenCitationLink}
-          onSelectDocument={onSelectDocument}
+      <div
+        ref={hostRef}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          editorBridge.activate(edId, commands);
+          setCtxMenu({ x: e.clientX, y: e.clientY });
+        }}
+        className="pm-host pm-doc"
+      />
+      {ctxMenu && (
+        <ContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          label="本文の操作"
+          items={editorMenuItems(commands, bridge.caps).context}
+          onClose={() => {
+            setCtxMenu(null);
+            commands.focus();
+          }}
         />
       )}
-      <div ref={hostRef} className="pm-host pm-doc rounded-control border border-border bg-surface px-3" />
     </div>
   );
 }

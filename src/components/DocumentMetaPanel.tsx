@@ -1,5 +1,5 @@
 import { CheckCircle2, FileEdit, GitCompare, SlidersHorizontal } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { DocumentLifecycleStatus, DocumentMeta, LegalDocument } from '../types/legal';
 import {
   DOCUMENT_CATEGORY_PRESETS,
@@ -21,6 +21,8 @@ interface DocumentMetaPanelProps {
   onOpenRevisionDiff?: () => void;
   /** 親が条文ジャンプ用に DOM 参照を保持するためのコールバック */
   registerRef?: (el: HTMLElement | null) => void;
+  /** 増えるたびに規程情報の画面を開く(ファイル>規程情報) */
+  openMetaSignal?: number;
 }
 
 /** 規程のヘッダ(題名・状態)・改正バナー・基本情報フォーム。StructuredEditor から切り出し(挙動不変)。 */
@@ -32,8 +34,12 @@ export function DocumentMetaPanel({
   onFinalizeRevision,
   onOpenRevisionDiff,
   registerRef = () => {},
+  openMetaSignal = 0,
 }: DocumentMetaPanelProps) {
   const [metaOpen, setMetaOpen] = useState(false);
+  useEffect(() => {
+    if (openMetaSignal > 0) setMetaOpen(true);
+  }, [openMetaSignal]);
   const [customSysOpen, setCustomSysOpen] = useState(false);
   const [customSysDraft, setCustomSysDraft] = useState('');
   const [customCatOpen, setCustomCatOpen] = useState(false);
@@ -68,69 +74,21 @@ export function DocumentMetaPanel({
   };
 
   return (
-    <Surface
+    <div
       ref={(el) => {
         registerRef(el);
       }}
-      className="p-4 space-y-3"
+      className="space-y-3"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-semibold text-foreground truncate">
-              {doc.meta.title || '無題の法令・規程'}
-            </h1>
-            <span
-              className={`text-xs font-medium ${
-                doc.status === 'under_revision'
-                  ? 'text-accent'
-                  : doc.status === 'repealed'
-                  ? 'text-muted line-through'
-                  : 'text-valid'
-              }`}
-            >
-              {doc.status === 'under_revision'
-                ? '一部改正案 審議中'
-                : doc.status === 'repealed'
-                ? '廃止（旧規程）'
-                : '現行規程'}
-            </span>
-          </div>
-          <p className="text-xs text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-            <span className="font-medium text-primary">{currentSystem}</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-medium text-foreground">{currentCategory}</span>
-            <span aria-hidden="true">·</span>
-            <span>{suiteNodeInfo?.hierarchyDepthLabel || '単体'}</span>
-            <span aria-hidden="true">·</span>
-            <span>{doc.meta.lawNum || '番号未設定'}</span>
-            <span aria-hidden="true">·</span>
-            <span>{doc.meta.department || '所管未設定'}</span>
-            <span aria-hidden="true">·</span>
-            <span>施行日 {doc.meta.effectiveDate}</span>
-          </p>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {(doc.status || 'active') === 'active' && onStartRevision && (
-            <Button
-              size="sm"
-              tone="quiet"
-              onClick={onStartRevision}
-              title="現在の現行版を履歴スナップショットとして自動保存し、「一部改正案」の編集に入ります"
-            >
-              <FileEdit className="w-3.5 h-3.5 text-primary" />
-              <span>改正を開始</span>
-            </Button>
-          )}
-          <Button
-            size="sm"
-            tone="quiet"
-            onClick={() => setMetaOpen((v) => !v)}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            規程情報
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-baseline gap-3 border-b border-border pb-2">
+        <h1 className="text-xl font-semibold text-foreground">
+          {doc.meta.title || '無題の法令・規程'}
+        </h1>
+        {doc.status !== 'under_revision' && (
+          <span className={`text-xs ${doc.status === 'repealed' ? 'text-muted line-through' : 'text-muted'}`}>
+            {doc.status === 'repealed' ? '廃止(旧規程)' : '現行'}
+          </span>
+        )}
       </div>
 
       {doc.status === 'under_revision' && (
@@ -450,6 +408,6 @@ export function DocumentMetaPanel({
           </aside>
         </div>
       )}
-    </Surface>
+    </div>
   );
 }

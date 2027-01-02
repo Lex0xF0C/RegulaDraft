@@ -88,14 +88,15 @@ export function MenuBar({ menus }: { menus: MenuDef[] }) {
   useEffect(() => {
     let altAlone = false;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Alt') altAlone = true;
+      if (e.isComposing || e.keyCode === 229) altAlone = false; // 日本語変換中は介入しない
+      else if (e.key === 'Alt') altAlone = true;
       else if (e.key === 'F10' && !e.shiftKey) {
         e.preventDefault();
         topRefs.current[tops[0].id]?.focus();
       } else altAlone = false;
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === 'Alt' && altAlone) {
+      if (e.key === 'Alt' && altAlone && !e.isComposing) {
         altAlone = false;
         topRefs.current[tops[0].id]?.focus();
       }
