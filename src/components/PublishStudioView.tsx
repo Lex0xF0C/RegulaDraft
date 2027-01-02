@@ -354,7 +354,7 @@ export function PublishStudioView({
               onClick={() => setSubTab('diff')}
               className={`px-3 py-1.5 rounded-control text-xs font-medium cursor-pointer flex items-center gap-1.5 transition-colors ${
                 subTab === 'diff'
-                  ? 'bg-primary text-primary-foreground'
+                  ? 'bg-selected text-foreground border-primary'
                   : 'bg-background text-muted hover:text-foreground border border-border'
               }`}
             >
@@ -366,7 +366,7 @@ export function PublishStudioView({
               onClick={() => setSubTab('preview')}
               className={`px-3 py-1.5 rounded-control text-xs font-medium cursor-pointer flex items-center gap-1.5 transition-colors ${
                 subTab === 'preview'
-                  ? 'bg-primary text-primary-foreground'
+                  ? 'bg-selected text-foreground border-primary'
                   : 'bg-background text-muted hover:text-foreground border border-border'
               }`}
             >
@@ -378,7 +378,7 @@ export function PublishStudioView({
               onClick={() => setSubTab('akn')}
               className={`px-3 py-1.5 rounded-control text-xs font-medium cursor-pointer flex items-center gap-1.5 transition-colors ${
                 subTab === 'akn'
-                  ? 'bg-primary text-primary-foreground'
+                  ? 'bg-selected text-foreground border-primary'
                   : 'bg-background text-muted hover:text-foreground border border-border'
               }`}
             >
@@ -512,9 +512,9 @@ export function PublishStudioView({
                     <button
                       type="button"
                       onClick={() => setAknVersion('3.1')}
-                      className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                      className={`px-2 py-0.5 rounded-control cursor-pointer transition-colors ${
                         aknVersion === '3.1'
-                          ? 'bg-primary text-primary-foreground font-semibold'
+                          ? 'bg-selected text-foreground border-primary font-semibold'
                           : 'text-muted hover:text-foreground'
                       }`}
                     >
@@ -523,9 +523,9 @@ export function PublishStudioView({
                     <button
                       type="button"
                       onClick={() => setAknVersion('3.0')}
-                      className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                      className={`px-2 py-0.5 rounded-control cursor-pointer transition-colors ${
                         aknVersion === '3.0'
-                          ? 'bg-primary text-primary-foreground font-semibold'
+                          ? 'bg-selected text-foreground border-primary font-semibold'
                           : 'text-muted hover:text-foreground'
                       }`}
                     >
@@ -656,36 +656,36 @@ export function PublishStudioView({
                       <Sparkles className="w-3.5 h-3.5" />
                       AKN 3.1 (Core v2.0 互換プロファイル・3.0 名前空間 / 正式 3.1 XSD 未照合):
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
+                    <span className="px-1.5 py-0.5 rounded-control bg-background border border-border text-foreground font-mono">
                       xmlns=&quot;.../ns/akn/3.0&quot; + version=&quot;3.1&quot;
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
+                    <span className="px-1.5 py-0.5 rounded-control bg-background border border-border text-foreground font-mono">
                       &lt;act name=&quot;corporate_regulation&quot;&gt;
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
+                    <span className="px-1.5 py-0.5 rounded-control bg-background border border-border text-foreground font-mono">
                       calName=&quot;Japanese Imperial&quot;
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
+                    <span className="px-1.5 py-0.5 rounded-control bg-background border border-border text-foreground font-mono">
                       &lt;analysis&gt;&lt;definitions&gt;
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-background border border-border text-foreground font-mono">
+                    <span className="px-1.5 py-0.5 rounded-control bg-background border border-border text-foreground font-mono">
                       &lt;schedule&gt;
                     </span>
                   </>
                 )}
                 {preservationStats.totalFragments > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-background border border-border text-primary font-medium tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded-control bg-background border border-border text-primary font-medium tabular-nums">
                     未対応XML: 元位置復元 {preservationStats.restorableToPositionCount}件 / メタデータ退避{' '}
                     {preservationStats.metadataFallbackCount}件
                   </span>
                 )}
                 {preservationStats.preservedInlineCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-background border border-border text-primary font-medium tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded-control bg-background border border-border text-primary font-medium tabular-nums">
                     インライン保持 {preservationStats.preservedInlineCount}箇所
                   </span>
                 )}
                 {preservationStats.unrestorableDueToDeletedParentCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-accent/10 border border-accent/40 text-accent font-medium tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded-control bg-accent/10 border border-accent/40 text-accent font-medium tabular-nums">
                     親要素削除により退避へ切替 {preservationStats.unrestorableDueToDeletedParentCount}件
                   </span>
                 )}

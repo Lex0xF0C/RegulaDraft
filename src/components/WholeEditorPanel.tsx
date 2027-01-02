@@ -144,12 +144,12 @@ export function WholeEditorPanel({ doc, allDocs, article, label, elementId, sele
         <div className={`${box} flex flex-wrap items-center gap-1.5`}>
           <span className="font-medium text-primary">引用リンク:</span>
           {cites.map((c) => (
-            <span key={c.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border bg-surface">
+            <span key={c.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-control border border-border bg-surface">
               <button type="button" className="text-primary hover:underline cursor-pointer" title={c.note || '引用設定を編集'} onClick={() => onOpenCitationLink?.(article.id)}>
                 {c.phrase} → {c.targetType === 'internal' ? '内部条項' : c.targetDocTitle}{c.targetArticleRef ? ` (${c.targetArticleRef})` : ''}
               </button>
               {c.targetDocId && onSelectDocument && (
-                <button type="button" className="px-1 rounded bg-primary/10 text-primary cursor-pointer" onClick={() => onSelectDocument(c.targetDocId!, c.targetArticleId)}>規程を開く</button>
+                <button type="button" className="px-1 rounded-control bg-primary/10 text-primary cursor-pointer" onClick={() => onSelectDocument(c.targetDocId!, c.targetArticleId)}>規程を開く</button>
               )}
             </span>
           ))}
@@ -159,7 +159,7 @@ export function WholeEditorPanel({ doc, allDocs, article, label, elementId, sele
         <div className={`${box} flex flex-wrap items-center gap-1.5`}>
           <span className="font-medium text-muted">他規程からの参照({incoming.length}件):</span>
           {incoming.map(({ from, c }) => (
-            <button key={c.id} type="button" className="px-2 py-0.5 rounded border border-border bg-surface cursor-pointer" title={`「${from.meta.title}」へジャンプ`} onClick={() => onSelectDocument?.(from.id, c.sourceArticleId)}>
+            <button key={c.id} type="button" className="px-2 py-0.5 rounded-control border border-border bg-surface cursor-pointer" title={`「${from.meta.title}」へジャンプ`} onClick={() => onSelectDocument?.(from.id, c.sourceArticleId)}>
               {from.meta.title}({c.phrase})
             </button>
           ))}

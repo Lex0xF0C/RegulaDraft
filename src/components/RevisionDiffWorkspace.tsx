@@ -346,7 +346,7 @@ export function RevisionDiffWorkspace({
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 繰下げシフト設定
                 {shiftRules.length > 0 && (
-                  <span className="ml-1 text-xs px-1.5 py-0.2 rounded bg-surface text-primary font-mono tabular-nums">
+                  <span className="ml-1 text-xs px-1.5 py-0.2 rounded-control bg-surface text-primary font-mono tabular-nums">
                     {shiftRules.length}
                   </span>
                 )}
@@ -361,7 +361,7 @@ export function RevisionDiffWorkspace({
                 <ArrowRightLeft className="w-3.5 h-3.5" />
                 手動結びつき整理
                 {manualPairs.length > 0 && (
-                  <span className="ml-1 text-xs px-1.5 py-0.2 rounded bg-surface text-primary font-mono tabular-nums">
+                  <span className="ml-1 text-xs px-1.5 py-0.2 rounded-control bg-surface text-primary font-mono tabular-nums">
                     {manualPairs.length}
                   </span>
                 )}
@@ -393,14 +393,14 @@ export function RevisionDiffWorkspace({
                         setConfirmRestoreId(null);
                         onAfterRestore?.();
                       }}
-                      className="px-1.5 py-0.5 rounded bg-accent text-primary-foreground font-semibold cursor-pointer"
+                      className="px-1.5 py-0.5 rounded-control bg-accent text-primary-foreground font-semibold cursor-pointer"
                     >
                       実行
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmRestoreId(null)}
-                      className="px-1.5 py-0.5 rounded text-muted hover:text-foreground cursor-pointer"
+                      className="px-1.5 py-0.5 rounded-control text-muted hover:text-foreground cursor-pointer"
                     >
                       中止
                     </button>
@@ -563,7 +563,7 @@ export function RevisionDiffWorkspace({
                   return (
                     <div
                       key={bArt.id}
-                      className="p-2 rounded bg-surface border border-border flex flex-wrap items-center justify-between gap-2 text-xs"
+                      className="p-2 rounded-control bg-surface border border-border flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
                       <div className="font-medium text-foreground w-48 sm:w-60 truncate">
                         <span className="font-semibold text-primary mr-1.5">{bLabel}</span>
@@ -575,7 +575,7 @@ export function RevisionDiffWorkspace({
                         <select
                           value={currentAfterId}
                           onChange={(e) => handleSetManualPair(bArt.id, e.target.value)}
-                          className="min-h-7 rounded border border-border bg-background px-2 py-0.5 text-xs text-foreground max-w-64"
+                          className="min-h-7 rounded-control border border-border bg-background px-2 py-0.5 text-xs text-foreground max-w-64"
                         >
                           <option value="deleted">（削除・対応条文なし）</option>
                           {afterArticles.map((aArt) => {
@@ -589,7 +589,7 @@ export function RevisionDiffWorkspace({
                           })}
                         </select>
                         {manualMatch && (
-                          <span className="text-xs px-1.5 py-0.2 rounded bg-primary/10 text-primary font-medium">
+                          <span className="text-xs px-1.5 py-0.2 rounded-control bg-primary/10 text-primary font-medium">
                             手動指定
                           </span>
                         )}
@@ -605,22 +605,22 @@ export function RevisionDiffWorkspace({
           {diffResult && (
             <div className="flex flex-wrap items-center justify-between gap-2 py-1 text-xs">
               <div className="flex flex-wrap gap-2 text-center tabular-nums">
-                <div className="px-2.5 py-1 rounded bg-valid/10 border border-valid/30 text-valid font-medium">
+                <div className="px-2.5 py-1 rounded-control bg-valid/10 border border-valid/30 text-valid font-medium">
                   新設: {diffResult.stats.added}件
                 </div>
-                <div className="px-2.5 py-1 rounded bg-primary/10 border border-primary/30 text-primary font-medium">
+                <div className="px-2.5 py-1 rounded-control bg-primary/10 border border-primary/30 text-primary font-medium">
                   改定: {diffResult.stats.modified}件
                 </div>
-                <div className="px-2.5 py-1 rounded bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-semibold">
+                <div className="px-2.5 py-1 rounded-control bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-semibold">
                   繰下げ＋改定: {diffResult.stats.renumberedAndModified}件
                 </div>
-                <div className="px-2.5 py-1 rounded bg-purple-500/10 border border-purple-500/30 text-purple-600 dark:text-purple-400 font-medium">
+                <div className="px-2.5 py-1 rounded-control bg-purple-500/10 border border-purple-500/30 text-purple-600 dark:text-purple-400 font-medium">
                   繰下げのみ: {diffResult.stats.renumberedOnly}件
                 </div>
-                <div className="px-2.5 py-1 rounded bg-accent/10 border border-accent/30 text-accent font-medium">
+                <div className="px-2.5 py-1 rounded-control bg-accent/10 border border-accent/30 text-accent font-medium">
                   削除: {diffResult.stats.deleted}件
                 </div>
-                <div className="px-2.5 py-1 rounded bg-background border border-border text-muted">
+                <div className="px-2.5 py-1 rounded-control bg-background border border-border text-muted">
                   同一: {diffResult.stats.unchanged}件
                 </div>
               </div>
@@ -629,9 +629,9 @@ export function RevisionDiffWorkspace({
                 <button
                   type="button"
                   onClick={() => setFilterMode('changed_only')}
-                  className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                  className={`px-2 py-0.5 rounded-control cursor-pointer transition-colors ${
                     filterMode === 'changed_only'
-                      ? 'bg-primary text-primary-foreground font-semibold'
+                      ? 'bg-selected text-foreground border-primary font-semibold'
                       : 'text-muted hover:text-foreground'
                   }`}
                 >
@@ -646,9 +646,9 @@ export function RevisionDiffWorkspace({
                 <button
                   type="button"
                   onClick={() => setFilterMode('shifted_only')}
-                  className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                  className={`px-2 py-0.5 rounded-control cursor-pointer transition-colors ${
                     filterMode === 'shifted_only'
-                      ? 'bg-primary text-primary-foreground font-semibold'
+                      ? 'bg-selected text-foreground border-primary font-semibold'
                       : 'text-muted hover:text-foreground'
                   }`}
                 >
@@ -657,9 +657,9 @@ export function RevisionDiffWorkspace({
                 <button
                   type="button"
                   onClick={() => setFilterMode('all')}
-                  className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                  className={`px-2 py-0.5 rounded-control cursor-pointer transition-colors ${
                     filterMode === 'all'
-                      ? 'bg-primary text-primary-foreground font-semibold'
+                      ? 'bg-selected text-foreground border-primary font-semibold'
                       : 'text-muted hover:text-foreground'
                   }`}
                 >
@@ -692,7 +692,7 @@ export function RevisionDiffWorkspace({
                   : isRenumberedOnly
                   ? 'bg-purple-600 text-primary-foreground'
                   : isModified
-                  ? 'bg-primary text-primary-foreground'
+                  ? 'bg-selected text-foreground border-primary'
                   : 'bg-muted text-surface';
 
                 const badgeLabel = isAdded
@@ -726,7 +726,7 @@ export function RevisionDiffWorkspace({
                   >
                     <div className="px-3 py-2 bg-background/70 border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded text-xs font-bold ${badgeClass}`}>
+                        <span className={`px-2 py-0.5 rounded-control text-xs font-bold ${badgeClass}`}>
                           {badgeLabel}
                         </span>
                         <span className="font-semibold text-foreground text-xs">
@@ -740,7 +740,7 @@ export function RevisionDiffWorkspace({
 
                       <div className="flex items-center gap-2 text-xs">
                         {d.renumberShift !== undefined && d.renumberShift !== 0 && (
-                          <span className="px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-700 dark:text-purple-300 font-mono font-medium">
+                          <span className="px-1.5 py-0.2 rounded-control bg-purple-500/10 text-purple-700 dark:text-purple-300 font-mono font-medium">
                             {d.renumberShift > 0
                               ? `+${d.renumberShift}条 繰下げ`
                               : `${d.renumberShift}条 繰上げ`}
@@ -753,7 +753,7 @@ export function RevisionDiffWorkspace({
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border">
-                      <div className={`p-3 space-y-1.5 ${isAdded ? 'bg-background/40 text-muted/60' : ''}`}>
+                      <div className={`p-3 min-w-0 space-y-1.5 ${isAdded ? 'bg-background/40 text-muted/60' : ''}`}>
                         <div className="flex items-center justify-between text-xs font-semibold text-muted border-b border-border/40 pb-1">
                           <span>改定前: {d.beforeLabel || '（規定なし）'}</span>
                           <span className="text-xs font-normal">{selectedRevision?.revisionName}</span>
@@ -763,13 +763,13 @@ export function RevisionDiffWorkspace({
                             （新設条文のため改定前の規定なし）
                           </div>
                         ) : (
-                          <div className="font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground">
+                          <div className="font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground">
                             {renderTextChunks(d.beforeChunks, d.beforeContent)}
                           </div>
                         )}
                       </div>
 
-                      <div className={`p-3 space-y-1.5 ${isDeleted ? 'bg-accent/5 text-muted/60' : ''}`}>
+                      <div className={`p-3 min-w-0 space-y-1.5 ${isDeleted ? 'bg-accent/5 text-muted/60' : ''}`}>
                         <div className="flex items-center justify-between text-xs font-semibold text-foreground border-b border-border/40 pb-1">
                           <span>改定後: {d.afterLabel || '（削除）'}</span>
                           <span className="text-xs text-primary font-normal">現行編集中</span>
@@ -779,7 +779,7 @@ export function RevisionDiffWorkspace({
                             （本改定により削る・削除）
                           </div>
                         ) : (
-                          <div className="font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground">
+                          <div className="font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground">
                             {renderTextChunks(d.afterChunks, d.afterContent)}
                           </div>
                         )}

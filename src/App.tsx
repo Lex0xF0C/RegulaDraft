@@ -379,7 +379,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
               <GitCompare className="w-3.5 h-3.5 text-primary" />
               版・比較
               {(activeDoc.revisions?.length ?? 0) > 0 && (
-                <span className="ml-1 text-xs px-1.5 py-0.2 rounded bg-primary/10 text-primary font-mono tabular-nums">
+                <span className="ml-1 text-xs px-1.5 py-0.2 rounded-control bg-primary/10 text-primary font-mono tabular-nums">
                   {activeDoc.revisions?.length}
                 </span>
               )}
@@ -397,7 +397,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
             <Link2 className="w-3.5 h-3.5" />
             引用リンク
             {activeDoc.citations && activeDoc.citations.length > 0 && (
-              <span className="ml-1 text-xs px-1.5 py-0.2 rounded bg-primary/10 text-primary font-mono tabular-nums">
+              <span className="ml-1 text-xs px-1.5 py-0.2 rounded-control bg-primary/10 text-primary font-mono tabular-nums">
                 {activeDoc.citations.length}
               </span>
             )}
@@ -459,7 +459,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
               }}
               className={`px-3 py-1.5 rounded-control text-sm transition-colors cursor-pointer flex items-center gap-1.5 border ${
                 isActive
-                  ? 'bg-primary text-primary-foreground border-primary font-semibold'
+                  ? 'bg-selected text-foreground border-primary border-primary font-semibold'
                   : 'bg-background/60 text-muted border-transparent hover:text-foreground hover:border-border'
               }`}
             >
@@ -574,7 +574,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
                 onClick={() => setMobilePane(pane.id)}
                 className={`flex-1 py-1.5 text-xs font-medium rounded-control whitespace-nowrap cursor-pointer ${
                   mobilePane === pane.id
-                    ? 'bg-primary text-primary-foreground'
+                    ? 'bg-selected text-foreground border-primary'
                     : 'text-muted hover:bg-background'
                 }`}
               >
