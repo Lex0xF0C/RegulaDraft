@@ -372,11 +372,12 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
         Delete: withCtx((_v, c) => c.atEnd),
         Tab: swallow(withCtx((v, c) => body(c, (a, id) => tabAt(a, id, c.offset), v))),
         'Shift-Tab': swallow(withCtx((v, c) => body(c, (a, id) => shiftTabAt(a, id, c.offset), v))),
-        'Alt-ArrowUp': () => (actRef.current.move(-1), true),
-        'Alt-ArrowDown': () => (actRef.current.move(1), true),
-        'Mod-z': undo,
-        'Mod-y': redo,
-        'Shift-Mod-z': redo,
+        'Alt-ArrowUp': (_s, _d, v) => (v?.composing ? false : (actRef.current.move(-1), true)),
+        'Alt-ArrowDown': (_s, _d, v) => (v?.composing ? false : (actRef.current.move(1), true)),
+        // 変換中は元に戻す/やり直しに介入しない
+        'Mod-z': (s, d, v) => (v?.composing ? false : undo(s, d)),
+        'Mod-y': (s, d, v) => (v?.composing ? false : redo(s, d)),
+        'Shift-Mod-z': (s, d, v) => (v?.composing ? false : redo(s, d)),
       }),
       keymap(baseKeymap),
       new Plugin({
@@ -706,6 +707,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       <div
         ref={hostRef}
         onContextMenu={(e) => {
+          if (viewRef.current?.composing) return; // 変換中はメニューを出さない(フォーカス移動で未確定文字が消えるため)
           e.preventDefault();
           editorBridge.activate(edId, commands);
           setCtxMenu({ x: e.clientX, y: e.clientY });
