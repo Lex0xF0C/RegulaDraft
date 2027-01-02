@@ -298,7 +298,7 @@ export function PublishStudioView({
               <div className="flex flex-wrap items-center gap-2">
                 <GitCompare className="w-4 h-4 text-primary" />
                 <h1 className="text-base sm:text-lg font-semibold text-foreground">
-                  新旧対照・公開出力スタジオ: {doc.meta.title}
+                  新旧対照・公開出力
                 </h1>
                 <span
                   className={`text-xs px-2 py-0.5 rounded-control font-medium border ${
@@ -316,9 +316,10 @@ export function PublishStudioView({
                     : '現行規程'}
                 </span>
               </div>
-              <p className="text-xs text-muted">
-                社内稟議・社長報告向けの新旧対照表、社員周知用の公布清書、システム連携用の標準XML（Akoma Ntoso）を出力します。
-              </p>
+              <details className="text-xs text-muted">
+                <summary className="cursor-pointer">この画面でできること</summary>
+                <p className="mt-1">社内稟議・社長報告向けの新旧対照表、社員周知用の公布清書、システム連携用の標準XML（Akoma Ntoso）を出力します。</p>
+              </details>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

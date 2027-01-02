@@ -139,12 +139,13 @@ export function ReviewGateView({
               <div className="flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 text-primary" />
                 <h1 className="text-base sm:text-lg font-semibold text-foreground">
-                  ミス防止・精査ゲート: {doc.meta.title}
+                  ミス防止・精査ゲート
                 </h1>
               </div>
-              <p className="text-xs text-muted">
-                「ツールが機械的に検知する構造・参照・表記ミス（左）」と「人間が業務・法令観点から精査すべき判断領域（右）」を分けて点検します。
-              </p>
+              <details className="text-xs text-muted">
+                <summary className="cursor-pointer">この画面の見方</summary>
+                <p className="mt-1">「ツールが機械的に検知する構造・参照・表記ミス（左）」と「人間が業務・法令観点から精査すべき判断領域（右）」を分けて点検します。</p>
+              </details>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -159,36 +160,12 @@ export function ReviewGateView({
             </div>
           </div>
 
-          {/* サマリー指標 */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-border/60 text-xs tabular-nums">
-            <div className="p-2.5 rounded-control border border-border bg-background">
-              <div className="text-xs text-muted">重大エラー（リンク切れ等）</div>
-              <div className={`text-base font-semibold mt-0.5 ${errorCount > 0 ? 'text-accent' : 'text-valid'}`}>
-                {errorCount} 件
-              </div>
-            </div>
-            <div className="p-2.5 rounded-control border border-border bg-background">
-              <div className="text-xs text-muted">要注意・表現改善候補</div>
-              <div className="text-base font-semibold text-foreground mt-0.5">
-                {warningCount} 件
-              </div>
-            </div>
-            <div className="p-2.5 rounded-control border border-border bg-background">
-              <div className="text-xs text-muted">相対参照の追跡・照合</div>
-              <div className="text-base font-semibold text-foreground mt-0.5">
-                {preventionAudit.relativeRefs.length} 箇所
-              </div>
-            </div>
-            <div className="p-2.5 rounded-control border border-border bg-background">
-              <div className="text-xs text-muted">人間による公開前チェック</div>
-              <div
-                className={`text-base font-semibold mt-0.5 ${
-                  checkedCount === RELEASE_CHECKLIST_ITEMS.length ? 'text-valid' : 'text-primary'
-                }`}
-              >
-                {checkedCount} / {RELEASE_CHECKLIST_ITEMS.length} 完了
-              </div>
-            </div>
+          {/* サマリー指標(1行) */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 pt-2 border-t border-border/60 text-xs tabular-nums">
+            <span className={errorCount > 0 ? 'text-accent font-semibold' : 'text-valid'}>重大エラー {errorCount}件</span>
+            <span>要注意・表現改善 {warningCount}件</span>
+            <span>相対参照の照合 {preventionAudit.relativeRefs.length}箇所</span>
+            <span className={checkedCount === RELEASE_CHECKLIST_ITEMS.length ? 'text-valid' : ''}>人手チェック {checkedCount}/{RELEASE_CHECKLIST_ITEMS.length}</span>
           </div>
           {/* レビュー(コメント・提案・承認)の確定ゲート表示 */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs rounded-control border border-border bg-background px-3 py-2">
@@ -232,7 +209,7 @@ export function ReviewGateView({
                 </div>
                 <div className="flex items-center gap-1.5">
                   {fixableClbCount > 0 && (
-                    <Button size="sm" tone="primary" onClick={handleBatchApplyClb}>
+                    <Button size="sm" tone="quiet" onClick={handleBatchApplyClb}>
                       <Wand2 className="w-3 h-3" />
                       一括修正 ({fixableClbCount}件)
                     </Button>
