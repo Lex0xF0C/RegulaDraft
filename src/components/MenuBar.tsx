@@ -1,4 +1,5 @@
 import { Menu as MenuIcon } from 'lucide-react';
+import { createMenuKeyGuard } from '../utils/menuKeyGuard';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type MenuEntry =
@@ -86,26 +87,28 @@ export function MenuBar({ menus }: { menus: MenuDef[] }) {
 
   // Alt / F10 でメニューバーへ(入力中の Alt+↑↓ などの既存ショートカットとは衝突しない: Alt単独のみ)
   useEffect(() => {
-    let altAlone = false;
+    const guard = createMenuKeyGuard();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) altAlone = false; // 日本語変換中は介入しない
-      else if (e.key === 'Alt') altAlone = true;
-      else if (e.key === 'F10' && !e.shiftKey) {
+      if (guard.keyDown(e)) {
         e.preventDefault();
-        topRefs.current[tops[0].id]?.focus();
-      } else altAlone = false;
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === 'Alt' && altAlone && !e.isComposing) {
-        altAlone = false;
         topRefs.current[tops[0].id]?.focus();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (guard.keyUp(e)) topRefs.current[tops[0].id]?.focus();
+    };
+    // 日本語入力の変換中・直後は、メニューへ移らない(未確定の文字が捨てられるため)
+    const onCompStart = () => guard.compositionStart();
+    const onCompEnd = () => guard.compositionEnd();
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    document.addEventListener('compositionstart', onCompStart, true);
+    document.addEventListener('compositionend', onCompEnd, true);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      document.removeEventListener('compositionstart', onCompStart, true);
+      document.removeEventListener('compositionend', onCompEnd, true);
     };
   }, [tops]);
 
