@@ -8,9 +8,9 @@ import { EditorView } from 'prosemirror-view';
 import type { ArticleNode, ComputedNumberInfo, LegalDocument, ProvisionNode } from '../types/legal';
 import { updateArticleInDoc, updateContainerInDoc } from '../utils/provisionOps';
 import { articleToPm, pmToArticle, provisionsToPmDoc } from './convert';
-import { deleteArticle, insertArticleAfter, mergeWithNext, moveArticle, splitArticleAt, type StructOpResult } from './articleOps';
-import { buildDocDecorations } from './numberDecorations';
-import { backspaceAtStart, enterAt, shiftTabAt, tabAt, type OpResult } from './ops';
+import { deleteArticle, insertArticleAfter, mergeWithNext, moveArticle, moveContainer, splitArticleAt, type StructOpResult } from './articleOps';
+import { buildDocDecorations, type IssueTarget } from './numberDecorations';
+import { backspaceAtStart, enterAt, pasteLinesAt, shiftTabAt, tabAt, type OpResult } from './ops';
 import { buildSchema } from './schema';
 
 /**
@@ -27,6 +27,8 @@ interface Props {
   onChangeDoc: (updater: (prev: LegalDocument) => LegalDocument) => void;
   /** 条ID → 確認が必要な事項(検査結果)。該当する条に印を付ける */
   issues?: Map<string, string[]>;
+  /** 項・号のID → 指摘(本文中の該当文字列があればその箇所に印を付ける) */
+  issueTargets?: Map<string, IssueTarget[]>;
   /** アウトラインで選ばれた条(そこへスクロールしてカーソルを置く) */
   selectedId?: string | null;
 }
@@ -90,11 +92,11 @@ function findByIdPos(doc: PmNode, id: string, types: string[]): number | null {
 
 const bodyOf = (a: { caption: string; paragraphs: unknown }) => JSON.stringify([a.caption, a.paragraphs]);
 
-export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, issues }: Props) {
+export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, issues, issueTargets }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const live = useRef({ doc, numbers, onChangeDoc, issues });
-  live.current = { doc, numbers, onChangeDoc, issues };
+  const live = useRef({ doc, numbers, onChangeDoc, issues, issueTargets });
+  live.current = { doc, numbers, onChangeDoc, issues, issueTargets };
   const styleKey = useRef('');
   styleKey.current = JSON.stringify(doc.style);
   const emitted = useRef(new Map<string, unknown>());
@@ -153,6 +155,17 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       setConfirmDelete(false);
       if (!c) return setMessage('条の中にカーソルを置いてください');
       runStruct((p) => deleteArticle(p, c.id), '条を削除しました(版の履歴から復元できます)', '削除できません(最後の1条は消せません)');
+    },
+    moveSection: (dir: -1 | 1) => {
+      const v = viewRef.current;
+      const $f = v?.state.selection.$from;
+      let cid: string | null = null;
+      if ($f) for (let d = $f.depth; d >= 1 && !cid; d--) {
+        const n = $f.node(d);
+        if (n.type.name.startsWith('container_') && n.type.name !== 'container_title') cid = n.attrs.id;
+      }
+      if (!cid) return setMessage('区分(章など)の中にカーソルを置いてください');
+      runStruct((p) => moveContainer(p, cid!, dir), dir < 0 ? '区分を上へ移しました' : '区分を下へ移しました', 'これ以上動かせません');
     },
     move: (dir: -1 | 1) => {
       const v = viewRef.current;
@@ -237,8 +250,15 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
           }
         },
         props: {
-          decorations: (state) => buildDocDecorations(state.doc, live.current.numbers, live.current.doc.style, styleKey.current, live.current.issues),
+          decorations: (state) => buildDocDecorations(state.doc, live.current.numbers, live.current.doc.style, styleKey.current, live.current.issues, live.current.issueTargets),
           handlePaste: (view, event) => {
+            const raw = event.clipboardData?.getData('text/plain') ?? '';
+            const c = ctx(view);
+            if (/[\r\n]/.test(raw.trim()) && c && c.kind === 'body') {
+              // 複数行: 2行目以降は新しい項/号として並べる(構造は貼り付けでは持ち込まない)
+              applyArticleOp(view, c.unit!, pasteLinesAt(pmToArticle(c.unit!.node), c.id, c.offset, raw.split(/\r?\n/)));
+              return true;
+            }
             const flat = (event.clipboardData?.getData('text/plain') ?? '').replace(/\s*[\r\n]+\s*/g, '');
             if (flat) view.dispatch(view.state.tr.insertText(flat).scrollIntoView());
             return true;
@@ -353,7 +373,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
   // 番号の書式が変わったら表示を描き直す
   useEffect(() => {
     viewRef.current?.dispatch(viewRef.current.state.tr.setMeta('redecorate', true));
-  }, [doc.style, issues]);
+  }, [doc.style, issues, issueTargets]);
 
   return (
     <div className="space-y-2">
@@ -362,6 +382,8 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
         <button type="button" onClick={act.merge} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">次の条と結合</button>
         <button type="button" onClick={() => act.move(-1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">条を上へ(Alt+↑)</button>
         <button type="button" onClick={() => act.move(1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">条を下へ(Alt+↓)</button>
+        <button type="button" onClick={() => act.moveSection(-1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分(章など)を上へ</button>
+        <button type="button" onClick={() => act.moveSection(1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分を下へ</button>
         <button type="button" onClick={act.add} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この条の後ろに条を追加</button>
         {confirmDelete ? (
           <span className="inline-flex items-center gap-1">

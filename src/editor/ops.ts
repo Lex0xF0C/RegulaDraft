@@ -148,3 +148,49 @@ export function shiftTabAt(src: ArticleNode, id: string, offset = 0): OpResult |
   up.list.splice(parentIdx + 1, 0, cur);
   return { article, focus: { id: cur.id, offset } };
 }
+
+/**
+ * 複数行の貼り付け。1行目はカーソル位置に挿入し、2行目以降は同じ種類(項なら項、号なら同じ階層の号)の
+ * 新しい要素として後ろへ並べる。カーソル以降の本文と、元の要素の号(下位)は最後の要素へ移る。
+ */
+export function pasteLinesAt(src: ArticleNode, id: string, offset: number, lines: string[]): OpResult | null {
+  const ls = lines.map((l) => l.trim()).filter((l) => l !== '');
+  if (ls.length === 0) return null;
+  const article = clone(src);
+  const loc = locate(article, id);
+  if (!loc) return null;
+  if (loc.kind === 'para') {
+    const p = article.paragraphs[loc.p];
+    const before = p.content.slice(0, offset);
+    const after = p.content.slice(offset);
+    if (ls.length === 1) {
+      p.content = before + ls[0] + after;
+      return { article, focus: { id: p.id, offset: before.length + ls[0].length } };
+    }
+    const created: ParagraphNode[] = ls.slice(1).map((t) => ({ id: makeId('para'), content: t, items: [] }));
+    const last = created[created.length - 1];
+    last.content += after;
+    last.items = p.items;
+    p.items = [];
+    p.content = before + ls[0];
+    article.paragraphs.splice(loc.p + 1, 0, ...created);
+    return { article, focus: { id: last.id, offset: ls[ls.length - 1].length } };
+  }
+  const para = article.paragraphs[loc.p];
+  const { list, idx } = listAt(para, loc.path);
+  const it = list[idx];
+  const before = it.content.slice(0, offset);
+  const after = it.content.slice(offset);
+  if (ls.length === 1) {
+    it.content = before + ls[0] + after;
+    return { article, focus: { id: it.id, offset: before.length + ls[0].length } };
+  }
+  const created: ItemNode[] = ls.slice(1).map((t) => ({ id: makeId('item'), content: t, children: [] }));
+  const last = created[created.length - 1];
+  last.content += after;
+  last.children = it.children;
+  it.children = [];
+  it.content = before + ls[0];
+  list.splice(idx + 1, 0, ...created);
+  return { article, focus: { id: last.id, offset: ls[ls.length - 1].length } };
+}

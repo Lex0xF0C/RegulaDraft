@@ -148,3 +148,19 @@ export function deleteArticle(nodes: ProvisionNode[], articleId: string): Struct
   });
   return out ? { provisions: out, focusId } : null;
 }
+
+/** 区分(章・節など)を同じ階層の中で一つ上/下へ動かす(中の条ごと) */
+export function moveContainer(nodes: ProvisionNode[], containerId: string, dir: -1 | 1): StructOpResult | null {
+  let focusId = '';
+  const out = withList(nodes, containerId, (list, idx) => {
+    const c = list[idx];
+    const t = idx + dir;
+    if (c.kind !== 'container' || t < 0 || t >= list.length) return null;
+    focusId = c.id;
+    const copy = list.slice();
+    copy.splice(idx, 1);
+    copy.splice(t, 0, c);
+    return copy;
+  });
+  return out ? { provisions: out, focusId } : null;
+}

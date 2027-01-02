@@ -83,4 +83,9 @@ describe('条の分割・結合・移動', () => {
     const only = [{ kind: 'article', id: 'x', caption: '', paragraphs: [{ id: 'xp', content: '', items: [] }] }];
     assert.equal(ops.deleteArticle(only, 'x'), null);
   });
+  it('区分の移動: 同じ階層で入れ替わり、端では動かない', () => {
+    assert.equal(ids(ops.moveContainer(tree(), 'c1', 1).provisions), 'c2[a3],c1[a1,a2]');
+    assert.equal(ops.moveContainer(tree(), 'c1', -1), null);
+    assert.equal(ops.moveContainer(tree(), 'c2', 1), null);
+  });
 });

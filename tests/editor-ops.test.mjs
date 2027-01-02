@@ -75,4 +75,18 @@ describe('エディタの構造操作', () => {
     assert.equal(r.article.paragraphs[0].items.length, 2);
     assert.equal(r.article.paragraphs[1].content, '');
   });
+  it('複数行の貼り付け(項): 2行目以降は新しい項になり、後半と号は最後の項へ移る', () => {
+    const r = ops.pasteLinesAt(art(), 'p1', 2, ['A', 'B', 'C']);
+    assert.deepEqual(r.article.paragraphs.map((p) => p.content), ['次のA', 'B', 'C各号に掲げる事項', '第二項']);
+    assert.equal(r.article.paragraphs[2].items.length, 3);
+    assert.equal(r.article.paragraphs[0].items.length, 0);
+    assert.equal(r.focus.offset, 1);
+  });
+  it('複数行の貼り付け(号): 同じ階層の号として並ぶ。空行は無視。1行だけなら挿入のみ', () => {
+    const r = ops.pasteLinesAt(art(), 'i1', 1, ['x', '', 'y']);
+    assert.deepEqual(r.article.paragraphs[0].items.map((i) => i.content), ['甲x', 'y', '乙', '丙'].map((c, i) => (i === 0 ? '甲x' : c)));
+    const one = ops.pasteLinesAt(art(), 'p2', 0, ['前置き']);
+    assert.equal(one.article.paragraphs[1].content, '前置き第二項');
+    assert.equal(ops.pasteLinesAt(art(), 'p2', 0, ['', ' ']), null);
+  });
 });

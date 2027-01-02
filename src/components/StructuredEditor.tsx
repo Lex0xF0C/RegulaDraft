@@ -114,6 +114,17 @@ export function StructuredEditor({
     [settledDefs]
   );
   // 本文内の検証マーク用: 条ごとの確認事項(重大・要注意のみ。ヘッダの件数・条のバッジと同じ基準)
+  const issueTargets = useMemo(() => {
+    const m = new Map<string, { title: string; text?: string }[]>();
+    const add = (type: string | undefined, id: string | undefined, title: string, text?: string) => {
+      if (id && (type === 'paragraph' || type === 'item')) m.set(id, [...(m.get(id) ?? []), { title, text }]);
+    };
+    for (const i of clbItems) if (i.severity === 'warning') add(i.targetType, i.targetId, i.title, i.originalText);
+    for (const i of preventionAudit.issues) {
+      if (i.severity === 'error' || i.severity === 'warning') add(i.targetType, i.targetId, `[${i.categoryLabel}] ${i.title}`, i.originalText);
+    }
+    return m;
+  }, [clbItems, preventionAudit]);
   const issuesByArticle = useMemo(() => {
     const m = new Map<string, string[]>();
     const add = (id: string | undefined, title: string) => {
@@ -342,7 +353,7 @@ export function StructuredEditor({
         </div>
         {wholeEditor ? (
           <Suspense fallback={<p className="text-sm text-muted">エディタを読み込み中…</p>}>
-            <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} issues={issuesByArticle} />
+            <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} issues={issuesByArticle} issueTargets={issueTargets} />
           </Suspense>
         ) : (
           renderProvisionTree(doc.provisions)
