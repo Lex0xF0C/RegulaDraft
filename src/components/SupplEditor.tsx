@@ -29,6 +29,7 @@ interface Props {
   onSelectTerm?: (id: string) => void;
   onOpenCitationLink?: (articleId: string) => void;
   onSelectDocument?: (docId: string, articleId?: string) => void;
+  onStatus?: (message: string) => void;
 }
 
 export function SupplEditor({ doc, suppl, numbers, onChangeDoc, allDocs, baseline, ...rest }: Props) {
