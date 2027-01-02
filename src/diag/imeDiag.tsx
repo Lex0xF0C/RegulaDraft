@@ -7,6 +7,7 @@ import { EditorView } from 'prosemirror-view';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../index.css';
+import { createAltImeGuard, type AltGuardMode } from '../utils/imeAltGuard';
 import ProseDocumentEditor from '../editor/ProseDocumentEditor';
 import { createSeedDocuments } from '../data/seedDocuments';
 import type { LegalDocument } from '../types/legal';
@@ -85,6 +86,23 @@ function useGlobalRecorder() {
   }, []);
 }
 
+/** Alt の扱いを変えた textarea。変換中の Alt 単独の keydown / keyup を止める(または止めない)。 */
+function GuardedTextarea({ mode, label }: { mode: AltGuardMode; label: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    const g = createAltImeGuard(mode);
+    const kd = (e: KeyboardEvent) => { if (g.keyDown(e)) { e.preventDefault(); push({ pane: label, type: 'preventDefault', detail: 'keydown Alt' }); } };
+    const ku = (e: KeyboardEvent) => { if (g.keyUp(e)) { e.preventDefault(); push({ pane: label, type: 'preventDefault', detail: 'keyup Alt' }); } };
+    const cs = () => g.compositionStart();
+    const ce = () => g.compositionEnd();
+    el.addEventListener('keydown', kd); el.addEventListener('keyup', ku);
+    el.addEventListener('compositionstart', cs); el.addEventListener('compositionend', ce);
+    return () => { el.removeEventListener('keydown', kd); el.removeEventListener('keyup', ku); el.removeEventListener('compositionstart', cs); el.removeEventListener('compositionend', ce); };
+  }, [mode, label]);
+  return <textarea ref={ref} data-pane={label} className="w-full border border-border bg-surface p-2" rows={2} />;
+}
+
 function BarePm() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -121,11 +139,14 @@ function Page() {
       <h1 className="text-lg font-semibold">日本語入力の診断</h1>
       <p className="text-muted">
         各欄で日本語を変換中(下線が付いた状態)に Alt キー(単独)を押して、未確定の文字が消えるかを試し、下のログを「コピー」して貼り付けてください。入力内容はこの画面の中だけで、外部へは送りません。
-        試す欄: ① textarea ② 素の contenteditable ③ 装飾なしの ProseMirror ④ 本番と同じエディタ。
+        試す欄: ① textarea(4種) ② 素の contenteditable ③ 装飾なしの ProseMirror ④ 本番と同じエディタ。
       </p>
       <div className="space-y-2">
-        <div>① textarea</div>
-        <textarea data-pane="textarea" className="w-full border border-border bg-surface p-2" rows={2} />
+        <div>① textarea 4種(変換中の Alt 単独を「何もしない / keydown だけ止める / keyup だけ止める / 両方止める」。どれで文字が残るかを比べる)</div>
+        <GuardedTextarea mode="none" label="textarea:何もしない" />
+        <GuardedTextarea mode="keydown" label="textarea:keydownだけ止める" />
+        <GuardedTextarea mode="keyup" label="textarea:keyupだけ止める" />
+        <GuardedTextarea mode="both" label="textarea:両方止める" />
         <div>② 素の contenteditable</div>
         <div data-pane="contenteditable" contentEditable suppressContentEditableWarning className="border border-border bg-surface p-2 min-h-12" />
         <div>③ 装飾なしの ProseMirror</div>
