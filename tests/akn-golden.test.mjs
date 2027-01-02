@@ -32,6 +32,7 @@ before(async () => {
       '--esModuleInterop', '--skipLibCheck', '--outDir', tmpOutDir,
       'src/data/seedDocuments.ts',
       'src/utils/xmlAkomaNtoso.ts',
+      'src/utils/annotations.ts',
     ],
     { stdio: 'pipe' }
   );
@@ -59,4 +60,17 @@ describe('AKN 出力ゴールデン(出力不変の担保)', () => {
       assert.equal(actual, fs.readFileSync(file, 'utf8'));
     });
   }
+});
+
+describe('レビュー注釈のAKN出力(書き出し時に選ぶ。既定は含めない)', () => {
+  it('既定では注釈があっても出力は注釈なしと同一。含める指定のときだけ <proprietary> に入る', () => {
+    const doc = seeds.createSeedDocuments()[0];
+    const base = normalize(xmlOut.serializeToAkomaNtoso(doc, '3.1'));
+    const art = (function walk(ns) { for (const n of ns) { if (n.kind === 'container') { const r = walk(n.children); if (r) return r; } else return n; } })(doc.provisions);
+    doc.annotations = [{ id: 'c1', nodeId: art.id, kind: 'comment', body: '定義が曖昧', authorName: 'A', authorRole: 'reviewer', status: 'open', createdAt: '2026-12-31T00:00:01.000Z' }];
+    assert.equal(normalize(xmlOut.serializeToAkomaNtoso(doc, '3.1')), base);
+    assert.equal(normalize(xmlOut.serializeToAkomaNtoso(doc, '3.1', { includeAnnotations: false })), base);
+    const withAnn = xmlOut.serializeToAkomaNtoso(doc, '3.1', { includeAnnotations: true });
+    assert.ok(withAnn.includes('<reguladraft:annotations') && withAnn.includes('定義が曖昧'));
+  });
 });

@@ -1,3 +1,4 @@
+import { buildAnnotationFile } from './annotations';
 import { getStructureProfile } from './structureProfile';
 import {
   type AkomaNtosoValidationSummary,
@@ -672,9 +673,15 @@ export function getAkomaNtosoPreservationDisposition(
  * - '3.0': OASIS Akoma Ntoso 3.0 (Core v1.0)
  * - '3.1': OASIS Akoma Ntoso 3.1 (Core v2.0 / 2025-06-11 schema draft features)
  */
+export interface SerializeOptions {
+  /** レビュー注釈(コメント・提案)を <proprietary> に入れる。既定は入れない(出力は従来と同一)。 */
+  includeAnnotations?: boolean;
+}
+
 export function serializeToAkomaNtoso(
   doc: LegalDocument,
-  versionInput?: AkomaNtosoVersion | '1.0' | '2.0' | string
+  versionInput?: AkomaNtosoVersion | '1.0' | '2.0' | string,
+  options: SerializeOptions = {}
 ): string {
   const version = resolveVersionForSerialize(versionInput);
   const nums = computeDocumentNumbers(doc);
@@ -969,6 +976,11 @@ export function serializeToAkomaNtoso(
       );
     }
     lines.push('        </reguladraft:preservedFragments>');
+  }
+  if (options.includeAnnotations && (doc.annotations?.length ?? 0) > 0) {
+    lines.push(
+      `        <reguladraft:annotations version="1"><![CDATA[${escapeCdata(buildAnnotationFile(doc))}]]></reguladraft:annotations>`
+    );
   }
   lines.push('      </proprietary>');
   lines.push('    </meta>');

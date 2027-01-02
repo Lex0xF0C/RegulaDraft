@@ -264,6 +264,8 @@ export interface ApprovalRecord {
   revisionId: string;
   /** 承認時点の未解決コメント数 */
   openAnnotationsAtApproval: number;
+  /** 承認時点の人手チェックリストの状況(未記録の旧データでは無い) */
+  checklistAtApproval?: { checked: number; total: number };
 }
 
 export type DocumentLifecycleStatus = 'active' | 'under_revision' | 'repealed';

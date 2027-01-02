@@ -157,6 +157,7 @@ export function PublishStudioView({
     doc.status === 'under_revision' || (doc.revisions?.length ?? 0) > 0 ? 'diff' : 'preview'
   );
   const [aknVersion, setAknVersion] = useState<AkomaNtosoVersion>('3.1');
+  const [includeAnnotations, setIncludeAnnotations] = useState(false);
 
   useEffect(() => {
     setSubTab(
@@ -165,8 +166,8 @@ export function PublishStudioView({
   }, [doc.id]);
 
   const aknXml = useMemo(
-    () => serializeToAkomaNtoso(doc, aknVersion),
-    [doc, aknVersion]
+    () => serializeToAkomaNtoso(doc, aknVersion, { includeAnnotations }),
+    [doc, aknVersion, includeAnnotations]
   );
   const aknValidation = useMemo(
     () => validateAkomaNtosoDetailed(aknXml, doc, aknVersion),
@@ -531,6 +532,16 @@ export function PublishStudioView({
                       AKN 3.0 (Core v1.0)
                     </button>
                   </div>
+                  {(doc.annotations?.length ?? 0) > 0 && (
+                    <label className="inline-flex items-center gap-1 text-xs text-muted cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeAnnotations}
+                        onChange={(e) => setIncludeAnnotations(e.target.checked)}
+                      />
+                      レビュー注釈({doc.annotations?.length}件)を含める
+                    </label>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs pt-1">

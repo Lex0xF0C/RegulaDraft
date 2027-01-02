@@ -1,3 +1,4 @@
+import { parseAnnotationFile } from './annotations';
 import { STRUCTURE_PROFILES } from '../data/structureProfiles';
 import {
   type AkomaNtosoVersion,
@@ -18,6 +19,7 @@ import {
   type ParagraphNode,
   type PreservedXmlFragment,
   type ProvisionNode,
+  type Annotation,
   type StyleConfig,
   type SupplProvisionBlock,
   type XmlImportReport,
@@ -734,6 +736,7 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
   let structureProfileId: string | undefined;
   let regulationSystem: string | undefined;
   let documentCategory: string | undefined;
+  let importedAnnotations: Annotation[] | undefined;
   let stylePresetId: StyleConfig['presetId'] = 'corporate_standard';
   let branchStartFrom: 1 | 2 = 2;
   let omitFirstParagraphNum = true;
@@ -907,6 +910,14 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
           regulationSystem = txt;
         } else if (ln === 'documentCategory' && txt) {
           documentCategory = txt;
+        } else if (ln === 'annotations') {
+          const parsed = parseAnnotationFile(child.textContent ?? '');
+          if (parsed.ok) {
+            importedAnnotations = parsed.file.annotations;
+            warnings.push(`レビュー注釈 ${parsed.file.annotations.length} 件を読み込みました。`);
+          } else {
+            warnings.push(`<proprietary> 内のレビュー注釈を読み込めませんでした(${parsed.error})。`);
+          }
         } else if (ln === 'preservedFragments') {
           for (const fragEl of Array.from(child.children)) {
             const isFragEl =
@@ -1286,6 +1297,7 @@ export function parseAkomaNtosoXmlToDocument(xmlText: string): {
     status,
     regulationSystem,
     documentCategory,
+    annotations: importedAnnotations,
     preservedXmlFragments: preserved.length > 0 ? preserved : undefined,
     updatedAt: new Date().toISOString(),
   };

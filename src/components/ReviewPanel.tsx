@@ -20,6 +20,8 @@ import {
 } from '../utils/annotations';
 import { flattenArticles } from '../utils/numbering';
 import { makeId } from '../utils/provisionOps';
+import { RELEASE_CHECKLIST_ITEMS } from '../utils/mistakePrevention';
+import { HumanReleaseChecklist } from './MistakePreventionPanel';
 import { Button, Field, inputClassName, selectClassName } from './ui';
 
 interface ReviewPanelProps {
@@ -90,6 +92,8 @@ export function ReviewPanel({ doc, numbers, selectedNodeId, onChangeDoc, onSelec
   const [showClosed, setShowClosed] = useState(false);
   const [conflictIds, setConflictIds] = useState<Set<string>>(new Set());
   const [approveNote, setApproveNote] = useState('');
+  const [checkedCount, setCheckedCount] = useState(0);
+  const checklistTotal = RELEASE_CHECKLIST_ITEMS.length;
   const fileRef = useRef<HTMLInputElement>(null);
 
   const isDrafter = role === 'drafter';
@@ -222,6 +226,7 @@ export function ReviewPanel({ doc, numbers, selectedNodeId, onChangeDoc, onSelec
         note: approveNote.trim() || undefined,
         revisionId: rev.id,
         openAnnotationsAtApproval: countOpenAnnotations(prev),
+        checklistAtApproval: { checked: checkedCount, total: checklistTotal },
       };
       return {
         ...prev,
@@ -475,11 +480,25 @@ export function ReviewPanel({ doc, numbers, selectedNodeId, onChangeDoc, onSelec
         <Field label="承認メモ(任意)">
           <input type="text" value={approveNote} onChange={(e) => setApproveNote(e.target.value)} className={inputClassName} />
         </Field>
+        <details className="rounded-control border border-border px-2 py-1">
+          <summary className="cursor-pointer text-xs font-medium">
+            人手チェックリスト{' '}
+            <span className={checkedCount === checklistTotal ? 'text-valid' : 'text-accent'}>
+              {checkedCount} / {checklistTotal} 確認済み
+            </span>
+          </summary>
+          <div className="pt-2">
+            <HumanReleaseChecklist docId={doc.id} onChangeCount={setCheckedCount} />
+          </div>
+        </details>
         <div className="flex items-center justify-between gap-2">
           {openCount > 0 ? (
             <span className="text-xs text-accent">未解決のコメント・提案が {openCount}件あります</span>
           ) : (
             <span className="text-xs text-valid">未解決のコメント・提案はありません</span>
+          )}
+          {checkedCount < checklistTotal && (
+            <span className="text-xs text-accent">人手チェックが {checklistTotal - checkedCount}件 未確認です</span>
           )}
           <Button size="sm" tone="primary" onClick={approve}>
             この版を承認する
@@ -493,6 +512,11 @@ export function ReviewPanel({ doc, numbers, selectedNodeId, onChangeDoc, onSelec
                 <span className="text-muted"> · {r.at.slice(0, 16).replace('T', ' ')}</span>
                 {r.openAnnotationsAtApproval > 0 && (
                   <span className="text-accent"> · 未解決{r.openAnnotationsAtApproval}件を残して承認</span>
+                )}
+                {r.checklistAtApproval && (
+                  <span className={r.checklistAtApproval.checked === r.checklistAtApproval.total ? 'text-valid' : 'text-accent'}>
+                    {' '}· チェック {r.checklistAtApproval.checked}/{r.checklistAtApproval.total}
+                  </span>
                 )}
                 {r.note && <span className="text-muted"> · {r.note}</span>}
               </li>
