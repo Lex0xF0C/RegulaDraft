@@ -262,7 +262,6 @@ export function RightInspector({
   onSelectNode,
   onChangeDoc,
   onStatus,
-  onGoToReview,
   selectedNodeId,
 }: RightInspectorProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('preview');
@@ -1181,23 +1180,6 @@ export function RightInspector({
         </div>
       )}
 
-      {/* 次ステップ遷移フッター */}
-      {onGoToReview && (
-        <div className="shrink-0 px-3 py-2.5 border-t border-border bg-background flex items-center justify-between gap-2">
-          <div className="text-xs text-muted flex items-center gap-1.5 tabular-nums">
-            <ShieldAlert className={`w-3.5 h-3.5 ${totalAlertCount > 0 ? 'text-accent' : 'text-valid'}`} />
-            <span>
-              {totalAlertCount > 0
-                ? `確認候補 ${totalAlertCount}件あり`
-                : '静的エラーなし'}
-            </span>
-          </div>
-          <Button size="sm" tone="primary" onClick={onGoToReview}>
-            <span>精査・確定へ進む</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Button>
-        </div>
-      )}
     </section>
   );
 }

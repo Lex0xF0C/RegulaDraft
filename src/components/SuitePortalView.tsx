@@ -272,17 +272,6 @@ export function SuitePortalView({
                     <ArrowRight className="w-4 h-4 text-muted" />
                   </Button>
                 )}
-
-                <div className="grid grid-cols-2 gap-2 pt-0.5">
-                  <Button size="sm" tone="quiet" onClick={onGoToReview} className="justify-center">
-                    <ShieldAlert className="w-3.5 h-3.5 text-primary" />
-                    <span>精査・確定</span>
-                  </Button>
-                  <Button size="sm" tone="quiet" onClick={onGoToPublish} className="justify-center">
-                    <GitCompare className="w-3.5 h-3.5 text-primary" />
-                    <span>出力</span>
-                  </Button>
-                </div>
               </div>
             </Surface>
 

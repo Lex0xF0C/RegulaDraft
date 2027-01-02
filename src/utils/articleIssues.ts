@@ -13,6 +13,9 @@ export interface DocumentIssueSummary {
   byArticle: Map<string, ArticleIssueCount>;
   /** 精査・確定の件数バッジと同じ合計(error+warning) */
   total: number;
+  /** 重大(error)と要注意(warning)の内訳(合計は total と同じ) */
+  errors: number;
+  warnings: number;
 }
 
 /**
@@ -47,8 +50,12 @@ export function summarizeDocumentIssues(
   const { preventionAudit, clbItems, auditItems } = precomputed ?? runAllAudits(doc, numbers, allDocs);
   const byArticle = new Map<string, ArticleIssueCount>();
   let total = 0;
+  let errors = 0;
+  let warnings = 0;
   const add = (articleId: string | undefined, severity: 'error' | 'warning') => {
     total += 1;
+    if (severity === 'error') errors += 1;
+    else warnings += 1;
     if (!articleId) return;
     const cur = byArticle.get(articleId) ?? { error: 0, warning: 0 };
     cur[severity] += 1;
@@ -64,5 +71,5 @@ export function summarizeDocumentIssues(
   for (const i of auditItems) {
     if (i.severity === 'error' || i.severity === 'warning') add(i.targetArticleId, i.severity);
   }
-  return { byArticle, total };
+  return { byArticle, total, errors, warnings };
 }

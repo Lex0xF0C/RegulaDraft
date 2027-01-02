@@ -1,17 +1,4 @@
-import {
-  BookOpen,
-  CheckCircle2,
-  ChevronRight,
-  FilePlus2,
-  GitCompare,
-  HelpCircle,
-  Layers,
-  Link2,
-  PenLine,
-  RotateCcw,
-  Scale,
-  ShieldAlert,
-} from 'lucide-react';
+import { GitCompare, ShieldAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CitationLinkDialog } from './components/CitationLinkDialog';
 import { ClbKnowledgeDialog } from './components/ClbKnowledgeDialog';
@@ -19,13 +6,16 @@ import { type AddDocumentMode, DocumentAddDialog } from './components/DocumentAd
 import { saveJsonToFile, supportsFileSave } from './utils/fileSave';
 import { RevisionDiffDialog } from './components/RevisionDiffDialog';
 import { HelpSyntaxDialog } from './components/HelpSyntaxDialog';
+import { MenuBar, type MenuDef } from './components/MenuBar';
+import { StatusBar } from './components/StatusBar';
+import { ToolBar } from './components/ToolBar';
 import { OutlineTree } from './components/OutlineTree';
 import { PublishStudioView } from './components/PublishStudioView';
 import { ReviewGateView } from './components/ReviewGateView';
 import { RightInspector } from './components/RightInspector';
 import { StructuredEditor } from './components/StructuredEditor';
 import { SuitePortalView } from './components/SuitePortalView';
-import { Button, selectClassName } from './components/ui';
+import { Button } from './components/ui';
 import { loadStoredRaw } from './utils/docStorage';
 import { createSeedDocuments } from './data/seedDocuments';
 import {
@@ -315,217 +305,96 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
     setMobilePane('editor');
   };
 
+  const openAddDialog = (mode: AddDocumentMode) => {
+    setAddDialogMode(mode);
+    setAddDialogOpen(true);
+  };
+  const confirmResetSeed = () => {
+    if (window.confirm('全データを初期の規程体系(セキュリティ6規程+就業規則)に置き換えます。いまの文書はすべて失われます。よろしいですか?')) {
+      handleResetSeed();
+    }
+  };
+  const menus: MenuDef[] = [
+    {
+      id: 'file',
+      label: 'ファイル',
+      items: [
+        { label: '新規・取込…', onSelect: () => openAddDialog('new_draft') },
+        { label: '規程情報…', onSelect: () => { setActiveScreen('edit'); setSelectedNodeId('doc-meta'); setMobilePane('editor'); } },
+        { type: 'separator' },
+        { label: 'JSONバックアップ(この規程)', onSelect: handleExportJson },
+        { label: '全件バックアップ', onSelect: handleExportSuiteBackup },
+        { type: 'separator' },
+        { label: '書き出し・印刷…', onSelect: () => setOverlay('publish') },
+        { type: 'separator' },
+        { label: '初期セットに戻す…', onSelect: confirmResetSeed },
+      ],
+    },
+    {
+      id: 'insert',
+      label: '挿入',
+      items: [
+        { label: '条を末尾に追加', onSelect: () => { setActiveScreen('edit'); handleAddArticleAtEnd(); } },
+        { label: '章を追加', onSelect: () => { setActiveScreen('edit'); handleAddContainer('chapter'); } },
+        { label: '節を追加', onSelect: () => { setActiveScreen('edit'); handleAddContainer('section'); } },
+        { label: '附則を追加', onSelect: () => { setActiveScreen('edit'); handleAddSupplProvision(); } },
+        { label: '別表を追加', onSelect: () => { setActiveScreen('edit'); handleAddAppendix(); } },
+        { type: 'separator' },
+        { label: '引用リンク…', onSelect: () => { setCitationActiveArticleId(undefined); setCitationDialogOpen(true); } },
+      ],
+    },
+    {
+      id: 'view',
+      label: '表示',
+      items: [
+        { label: '文書一覧', checked: activeScreen === 'suite', onSelect: () => { setOverlay(null); setActiveScreen('suite'); } },
+        { label: '執筆', checked: activeScreen === 'edit', onSelect: () => { setOverlay(null); setActiveScreen('edit'); } },
+      ],
+    },
+    {
+      id: 'tools',
+      label: 'ツール',
+      items: [
+        { label: '精査・確定…', onSelect: () => setOverlay('review') },
+        { label: '版の履歴と比較…', onSelect: () => setDiffDialogOpen(true) },
+        { label: '改正を開始…', disabled: (activeDoc.status || 'active') !== 'active', onSelect: () => { handleStartRevision(); setActiveScreen('edit'); } },
+      ],
+    },
+    {
+      id: 'help',
+      label: 'ヘルプ',
+      items: [
+        { label: '条文作成ガイド', onSelect: () => setClbKnowledgeOpen(true) },
+        { label: '実務フローとXML仕様', onSelect: () => setHelpOpen(true) },
+      ],
+    },
+  ];
+
   return (
     <div className="h-dvh flex flex-col bg-background text-foreground">
-      {/* Top Bar */}
-      <header className="shrink-0 border-b border-border bg-surface px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={() => setActiveScreen('suite')}
-            className="flex items-center gap-2 shrink-0 cursor-pointer text-left hover:opacity-85 transition-opacity"
-            title="文書一覧へ戻る"
-          >
-            <Scale className="w-5 h-5 text-primary" />
-            <span className="text-base font-semibold tracking-tight text-foreground">
-              RegulaDraft
-            </span>
-            <span className="text-xs font-normal text-muted hidden sm:inline">
-              ルール文書整備
-            </span>
-          </button>
-
-          <div className="flex items-center gap-1.5 min-w-0">
-            <select
-              aria-label="作業中ドキュメントの選択"
-              value={activeDoc.id}
-              onChange={(e) => {
-                setActiveDocId(e.target.value);
-                setSelectedNodeId(null);
-              }}
-              className={`${selectClassName} max-w-56 sm:max-w-72 text-xs font-medium`}
-            >
-              {documents.map((doc) => {
-                const catLabel = doc.documentCategory || (doc.meta.kind === 'guideline' ? 'ガイドライン' : '規程');
-                const sysLabel = doc.regulationSystem ? `${doc.regulationSystem} · ` : '';
-                const statusPrefix =
-                  doc.status === 'under_revision'
-                    ? '【改正中】'
-                    : doc.status === 'repealed'
-                    ? '【廃止】'
-                    : '';
-                return (
-                  <option key={doc.id} value={doc.id}>
-                    {statusPrefix}[{sysLabel}{catLabel}] {doc.meta.title || '無題'}
-                  </option>
-                );
-              })}
-            </select>
-            <Button
-              size="sm"
-              tone="quiet"
-              onClick={() => {
-                setAddDialogMode('new_draft');
-                setAddDialogOpen(true);
-              }}
-              title="既存のWord/PDFテキストからXML化・下位規程の新規策定・e-Gov/XML取込"
-            >
-              <FilePlus2 className="w-3.5 h-3.5 text-primary" />
-              <span>規程を追加・取込</span>
-            </Button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {statusMessage && (
-            <span
-              role="status"
-              className="text-xs text-primary font-medium px-2 hidden xl:inline"
-            >
-              {statusMessage}
-            </span>
-          )}
-          {(activeScreen === 'edit' || overlay === 'review') && (
-            <Button
-              size="sm"
-              tone="quiet"
-              onClick={() => setDiffDialogOpen(true)}
-              title="版の履歴と、任意の版との新旧対照（差分）を開く"
-            >
-              <GitCompare className="w-3.5 h-3.5 text-primary" />
-              版・比較
-              {(activeDoc.revisions?.length ?? 0) > 0 && (
-                <span className="ml-1 text-xs px-1.5 py-0.2 rounded-control bg-primary/10 text-primary font-mono tabular-nums">
-                  {activeDoc.revisions?.length}
-                </span>
-              )}
-            </Button>
-          )}
-          <Button
-            size="sm"
-            tone="quiet"
-            onClick={() => {
-              setCitationActiveArticleId(undefined);
-              setCitationDialogOpen(true);
-            }}
-            title="条文・他規程の引用リンク管理"
-          >
-            <Link2 className="w-3.5 h-3.5" />
-            引用リンク
-            {activeDoc.citations && activeDoc.citations.length > 0 && (
-              <span className="ml-1 text-xs px-1.5 py-0.2 rounded-control bg-primary/10 text-primary font-mono tabular-nums">
-                {activeDoc.citations.length}
-              </span>
-            )}
-          </Button>
-          <Button
-            size="sm"
-            tone="quiet"
-            onClick={() => setClbKnowledgeOpen(true)}
-            title="接続詞・句点・用字・改正方式の実務ルール（条文作成ガイド）"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-primary" />
-            条文作成ガイド
-          </Button>
-
-          <span className="hidden sm:inline-block w-px h-4 bg-border mx-0.5" aria-hidden="true" />
-
-          <Button
-            size="sm"
-            tone="ghost"
-            title="初期プリセット規程体系（セキュリティ6規程＋就業規則）へ戻す"
-            onClick={handleResetSeed}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            初期セット
-          </Button>
-          <Button
-            size="sm"
-            tone="ghost"
-            aria-label="実務フローとXML仕様"
-            title="実務ワークフローとXML仕様"
-            onClick={() => setHelpOpen(true)}
-          >
-            <HelpCircle className="w-4 h-4" />
-          </Button>
-        </div>
-      </header>
-
-      {/* 2モード + 状態表示 + 作業ダイアログ(精査・確定 / 出力) */}
-      <nav
-        aria-label="作業モード切替"
-        className="shrink-0 border-b border-border bg-surface/80 px-3 sm:px-4 py-1.5 flex flex-wrap items-center gap-2"
-      >
-        {(
-          [
-            { id: 'suite' as const, label: '文書一覧', icon: Layers },
-            { id: 'edit' as const, label: '執筆', icon: PenLine },
-          ]
-        ).map((item) => {
-          const Icon = item.icon;
-          const isActive = activeScreen === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => {
-                setOverlay(null);
-                setActiveScreen(item.id);
-              }}
-              className={`px-3 py-1.5 rounded-control text-sm transition-colors cursor-pointer flex items-center gap-1.5 border ${
-                isActive
-                  ? 'bg-selected text-foreground border-primary border-primary font-semibold'
-                  : 'bg-background/60 text-muted border-transparent hover:text-foreground hover:border-border'
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              {item.label}
-            </button>
-          );
-        })}
-
-        <span
-          className={`ml-2 text-xs px-2 py-1 rounded-control font-semibold border ${
-            activeDoc.status === 'under_revision'
-              ? 'bg-accent/15 text-accent border-accent/30'
-              : activeDoc.status === 'repealed'
-                ? 'bg-background text-muted border-border'
-                : 'bg-valid/10 text-valid border-valid/30'
-          }`}
-          title="この規程の状態(改正を開始すると「改正中」、確定すると「現行」に戻ります)"
-        >
-          {activeDoc.status === 'under_revision' ? '改正中' : activeDoc.status === 'repealed' ? '廃止' : '現行'}
-        </span>
-
-        <div className="ml-auto flex items-center gap-2">
-          <Button
-            size="sm"
-            tone={overlay === 'review' ? 'primary' : 'quiet'}
-            onClick={() => setOverlay('review')}
-            title="機械検証と人の判断チェック(旧③ ミス防止・精査)"
-          >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            精査・確定
-            {reviewAlertCount > 0 ? (
-              <span className="text-xs px-1.5 rounded-control font-semibold tabular-nums bg-accent text-primary-foreground">
-                {reviewAlertCount}
-              </span>
-            ) : (
-              <CheckCircle2 className="w-3.5 h-3.5 text-valid" />
-            )}
-          </Button>
-          <Button
-            size="sm"
-            tone={overlay === 'publish' ? 'primary' : 'quiet'}
-            onClick={() => setOverlay('publish')}
-            title="新旧対照表・清書印刷・AKN XML・JSONバックアップ(旧④ 新旧対照・出力)"
-          >
-            <GitCompare className="w-3.5 h-3.5" />
-            出力
-          </Button>
-        </div>
-      </nav>
+      <MenuBar menus={menus} />
+      <ToolBar
+        documents={documents}
+        activeDocId={activeDoc.id}
+        screen={activeScreen}
+        reviewOpen={overlay === 'review'}
+        publishOpen={overlay === 'publish'}
+        onSelectDoc={(id) => {
+          setActiveDocId(id);
+          setSelectedNodeId(null);
+        }}
+        onSetScreen={(sc) => {
+          setOverlay(null);
+          setActiveScreen(sc);
+        }}
+        onNewDoc={() => openAddDialog('new_draft')}
+        onAddArticle={() => {
+          setActiveScreen('edit');
+          handleAddArticleAtEnd();
+        }}
+        onOpenReview={() => setOverlay('review')}
+        onOpenPublish={() => setOverlay('publish')}
+      />
 
       {storageError && (
         <div
@@ -814,6 +683,16 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
       <ClbKnowledgeDialog
         open={clbKnowledgeOpen}
         onClose={() => setClbKnowledgeOpen(false)}
+      />
+
+      <StatusBar
+        doc={activeDoc}
+        positionLabel={selectedNodeId ? (numbers.get(selectedNodeId)?.displayLabel ?? null) : null}
+        errors={issueSummary.errors}
+        warnings={issueSummary.warnings}
+        message={statusMessage}
+        storageError={!!storageError}
+        onOpenReview={() => setOverlay('review')}
       />
     </div>
   );
