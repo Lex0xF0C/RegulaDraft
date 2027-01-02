@@ -30,7 +30,7 @@ export function ToolBar(p: ToolBarProps) {
         aria-label="作業中ドキュメントの選択"
         value={p.activeDocId}
         onChange={(e) => p.onSelectDoc(e.target.value)}
-        className={`${selectClassName} !min-h-7 !py-0.5 max-w-64 sm:max-w-80`}
+        className={`${selectClassName} !min-h-7 !py-0.5 max-w-40 min-[1100px]:max-w-80`}
       >
         {p.documents.map((doc) => {
           const catLabel = doc.documentCategory || (doc.meta.kind === 'guideline' ? 'ガイドライン' : '規程');
@@ -45,7 +45,7 @@ export function ToolBar(p: ToolBarProps) {
       </select>
       <Button size="sm" tone="quiet" onClick={p.onNewDoc} title="Word/PDFテキストからのXML化・下位規程の新規策定・e-Gov/XML取込">
         <FilePlus2 className="w-3.5 h-3.5" />
-        <span className="hidden md:inline">新規・取込</span>
+        <span className="hidden min-[1100px]:inline">新規・取込</span>
       </Button>
       <span className="w-px h-5 bg-border mx-1" aria-hidden="true" />
       <nav aria-label="作業モード切替" className="flex items-center gap-1">
@@ -75,19 +75,19 @@ export function ToolBar(p: ToolBarProps) {
           <span className="w-px h-5 bg-border mx-1" aria-hidden="true" />
           <Button size="sm" tone="quiet" onClick={() => (p.editor?.commands && p.editor.caps?.hasArticle ? p.editor.commands.addArticle() : p.onAddArticle())} title="カーソルのある条の後ろに条を追加(条にカーソルがないときは末尾)">
             <Plus className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">条を追加</span>
+            <span className="hidden min-[1100px]:inline">条を追加</span>
           </Button>
           <Button size="sm" tone="quiet" disabled={!hasArt} onClick={() => p.editor?.commands?.split()} title="カーソルのある項から条を分ける">
             <Scissors className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">分割</span>
+            <span className="hidden min-[1100px]:inline">分割</span>
           </Button>
           <Button size="sm" tone="quiet" disabled={!hasArt} onClick={() => p.editor?.commands?.moveArticle(-1)} title="条を上へ(Alt+↑)">
             <ArrowUp className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">上へ</span>
+            <span className="hidden min-[1100px]:inline">上へ</span>
           </Button>
           <Button size="sm" tone="quiet" disabled={!hasArt} onClick={() => p.editor?.commands?.moveArticle(1)} title="条を下へ(Alt+↓)">
             <ArrowDown className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">下へ</span>
+            <span className="hidden min-[1100px]:inline">下へ</span>
           </Button>
         </>
       )}
