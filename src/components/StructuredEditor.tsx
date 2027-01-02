@@ -12,10 +12,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 const ProseDocumentEditor = lazy(() => import('../editor/ProseDocumentEditor'));
 import type {
   AppendixTable,
-  ArticleNode,
   ComputedNumberInfo,
   DefinedEntity,
-  EntityKind,
   LegalDocument,
   SupplProvisionBlock,
 } from '../types/legal';
@@ -28,15 +26,10 @@ import {
   type ResolvedTermDefinition,
 } from '../utils/termDefinitions';
 import {
-  deleteProvisionInDoc,
-  insertArticleAfterInDoc,
   makeId,
-  moveProvisionInDoc,
-  updateArticleInDoc,
 } from '../utils/provisionOps';
-import { ArticleCard, type ArticleCardContext } from './ArticleCard';
+import { SupplEditor } from './SupplEditor';
 import { DocumentMetaPanel } from './DocumentMetaPanel';
-import { TermHighlightedInput } from './TermHighlightedInput';
 import { Button, Surface, } from './ui';
 
 interface StructuredEditorProps {
@@ -70,15 +63,6 @@ export function StructuredEditor({
 }: StructuredEditorProps) {
   const [activePopupTermId, setActivePopupTermId] = useState<string | null>(null);
   const [jumpRequest, setJumpRequest] = useState<{ id: string; n: number } | null>(null);
-  const [highlightedArticleId, setHighlightedArticleId] = useState<string | null>(null);
-  const [quickDefineArticleId, setQuickDefineArticleId] = useState<string | null>(null);
-  const [quickName, setQuickName] = useState('');
-  const [quickKind, setQuickKind] = useState<EntityKind>('role');
-  const [quickDesc, setQuickDesc] = useState('');
-  const [rolePanelArticleId, setRolePanelArticleId] = useState<string | null>(null);
-  /** 編集フォームを開いている条(それ以外は整形表示)。 */
-  const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
-
   const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
   const { clbItems, preventionAudit } = audits;
 
@@ -127,16 +111,7 @@ export function StructuredEditor({
     }
     // 本則は全文エディタの該当条へ移る(附則の条は上の scrollIntoView)
     setJumpRequest((r) => ({ id: targetId, n: (r?.n ?? 0) + 1 }));
-    setHighlightedArticleId(targetId);
-    window.setTimeout(() => {
-      setHighlightedArticleId((prev) => (prev === targetId ? null : prev));
-    }, 2200);
   };
-
-  // アウトライン等から条が選ばれたら、その条を編集状態にする
-  useEffect(() => {
-    if (selectedId) setEditingArticleId(selectedId);
-  }, [selectedId]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -145,27 +120,6 @@ export function StructuredEditor({
       el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [selectedId]);
-
-
-  const updateArticleById = (articleId: string, updater: (a: ArticleNode) => ArticleNode) =>
-    onChangeDoc((prev) => updateArticleInDoc(prev, articleId, updater));
-  const insertArticleAfter = (targetId: string, asBranch: boolean) =>
-    onChangeDoc((prev) => insertArticleAfterInDoc(prev, targetId, asBranch));
-  const moveProvisionNode = (nodeId: string, direction: -1 | 1) =>
-    onChangeDoc((prev) => moveProvisionInDoc(prev, nodeId, direction));
-  const deleteProvisionNode = (nodeId: string) =>
-    onChangeDoc((prev) => deleteProvisionInDoc(prev, nodeId));
-  const articleCardCtx: ArticleCardContext = {
-    doc, allDocs, numbers, selectedId, highlightedArticleId, clbItems, preventionAudit,
-    resolvedDefinitions, nodeRefs, onChangeDoc, onOpenCitationLink, onSelectDocument,
-    updateArticleById, insertArticleAfter, moveProvisionNode, deleteProvisionNode,
-    setActivePopupTermId, quickDefineArticleId, setQuickDefineArticleId, quickName, setQuickName,
-    quickKind, setQuickKind, quickDesc, setQuickDesc, rolePanelArticleId, setRolePanelArticleId,
-    editingArticleId, setEditingArticleId,
-  };
-  const renderArticleCard = (article: ArticleNode, allowSiblingOps = true) => (
-    <ArticleCard key={article.id} article={article} allowSiblingOps={allowSiblingOps} ctx={articleCardCtx} />
-  );
 
 
   return (
@@ -290,42 +244,22 @@ export function StructuredEditor({
               </div>
             </div>
 
-            {suppl.articles.map((art) => renderArticleCard(art, false))}
-
-            {suppl.paragraphs.map((p, idx) => (
-              <div key={p.id} className="flex items-start gap-2">
-                <span className="mt-1.5 text-xs text-muted tabular-nums min-w-6">
-                  {idx === 0 && doc.style.omitFirstParagraphNum ? '—' : idx + 1}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <TermHighlightedInput
-                    rows={2}
-                    ariaLabel={`附則 第${idx + 1}項`}
-                    value={p.content}
-                    onChange={(val) =>
-                      onChangeDoc((prev) => ({
-                        ...prev,
-                        supplProvisions: prev.supplProvisions.map((s) =>
-                          s.id === suppl.id
-                            ? {
-                                ...s,
-                                paragraphs: s.paragraphs.map((sp) =>
-                                  sp.id === p.id ? { ...sp, content: val } : sp
-                                ),
-                              }
-                            : s
-                        ),
-                      }))
-                    }
-                    placeholder="附則の本文を入力..."
-                    articleId={suppl.id}
-                    paragraphId={p.id}
-                    definitions={resolvedDefinitions}
-                    onSelectTerm={(def) => setActivePopupTermId(def.id)}
-                  />
-                </div>
-              </div>
-            ))}
+            <SupplEditor
+              doc={doc}
+              suppl={suppl}
+              numbers={numbers}
+              onChangeDoc={onChangeDoc}
+              selectedId={selectedId}
+              jumpRequest={jumpRequest}
+              allDocs={allDocs}
+              audits={audits}
+              issues={issuesByArticle}
+              issueTargets={issueTargets}
+              definitions={resolvedDefinitions}
+              onSelectTerm={setActivePopupTermId}
+              onOpenCitationLink={onOpenCitationLink}
+              onSelectDocument={onSelectDocument}
+            />
           </Surface>
         ))}
       </section>

@@ -44,6 +44,8 @@ interface Props {
   selectedId?: string | null;
   /** 用語ポップアップなどからの「この条へ移る」要求(n が変わるたびに移る) */
   jumpRequest?: { id: string; n: number } | null;
+  /** false のとき区分(章など)の操作を出さない(附則用) */
+  sections?: boolean;
 }
 
 type Unit = { id: string; kind: 'article' | 'title'; node: PmNode; pos: number; end: number };
@@ -105,7 +107,7 @@ function findByIdPos(doc: PmNode, id: string, types: string[]): number | null {
 
 const bodyOf = (a: { caption: string; paragraphs: unknown }) => JSON.stringify([a.caption, a.paragraphs]);
 
-export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, jumpRequest, issues, issueTargets, allDocs = [], audits, definitions, onSelectTerm, onOpenCitationLink, onSelectDocument }: Props) {
+export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, jumpRequest, sections = true, issues, issueTargets, allDocs = [], audits, definitions, onSelectTerm, onOpenCitationLink, onSelectDocument }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const live = useRef({ doc, numbers, onChangeDoc, issues, issueTargets, definitions, onSelectTerm });
@@ -539,8 +541,12 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
         <button type="button" onClick={act.merge} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">次の条と結合</button>
         <button type="button" onClick={() => act.move(-1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">条を上へ(Alt+↑)</button>
         <button type="button" onClick={() => act.move(1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">条を下へ(Alt+↓)</button>
+        {sections && (
+          <>
         <button type="button" onClick={() => act.moveSection(-1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分(章など)を上へ</button>
         <button type="button" onClick={() => act.moveSection(1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分を下へ</button>
+          </>
+        )}
         <button type="button" onClick={act.addBranch} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この条の直後に枝番の条を挿入</button>
         <button type="button" onClick={act.add} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この条の後ろに条を追加</button>
         {confirmDelete ? (
@@ -556,6 +562,8 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs" role="toolbar" aria-label="項・号と区分の操作">
         <button type="button" onClick={act.removeElement} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この項・号を削除</button>
+        {sections && (
+          <>
         <span className="text-muted">区分:</span>
         <select
           aria-label="区分の種類"
@@ -586,6 +594,8 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
           </span>
         ) : (
           <button type="button" disabled={!cursor.containerId} onClick={() => setConfirmDeleteSection(true)} className="px-2 py-1 rounded-control border border-border bg-surface text-accent cursor-pointer disabled:opacity-50">この区分を削除</button>
+        )}
+          </>
         )}
       </div>
       {currentArt && (

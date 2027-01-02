@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Removed
+- **[UI]** 附則も全文エディタで編集するようにし(附則ごとに1つのエディタ。条を持たない項は番号・見出しなしの先頭の条として扱い、書き戻すときに元の項へ戻す。附則の独立採番はそのまま)、最後まで残っていた従来の条カード(`ArticleCard`)と用語入力の旧部品(`TermHighlightedInput`)を撤去した。編集画面は全文エディタ1種類になった。保存形式(`SupplProvisionBlock`)とAKN出力は変更なし(ゴールデンテスト不変)。相互変換の純関数 `editor/supplMapping.ts` に単体テストを追加した。旧カードが残る最後の状態は `archive/legacy-cards-before-step6` ブランチに保存してある。
 - **[UI]** 案Bの手順6として、本則の従来の条ごとのカード表示・区分のカード・表示切替ボタン、および条単位の試験版エディタ(`ProseArticleEditor`/`ArticleBodySwitch`)を撤去した。本則は全文エディタのみ。附則の条は全文エディタの対象外のため、従来のカード(整形表示→クリックで編集)を残す。用語ポップアップからの「この条へ移る」は全文エディタの該当条へ移る。データ形式・AKN出力は変更なし。
 
 ### Changed
