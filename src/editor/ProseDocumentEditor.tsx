@@ -11,6 +11,9 @@ import { updateArticleInDoc, updateContainerInDoc } from '../utils/provisionOps'
 import { articleToPm, pmToArticle, provisionsToPmDoc } from './convert';
 import { deleteArticle, deleteContainer, insertArticleAfter, insertContainerAfter, mergeWithNext, moveArticle, moveContainer, setContainerLevel, splitArticleAt, type StructOpResult } from './articleOps';
 import { buildDocDecorations, type IssueTarget } from './numberDecorations';
+import { WholeEditorPanel } from '../components/WholeEditorPanel';
+import type { DocumentAudits } from '../utils/articleIssues';
+import type { ResolvedTermDefinition } from '../utils/termDefinitions';
 import { backspaceAtStart, deleteElementAt, enterAt, pasteLinesAt, shiftTabAt, tabAt, type OpResult } from './ops';
 import { buildSchema } from './schema';
 
@@ -30,6 +33,13 @@ interface Props {
   issues?: Map<string, string[]>;
   /** 項・号のID → 指摘(本文中の該当文字列があればその箇所に印を付ける) */
   issueTargets?: Map<string, IssueTarget[]>;
+  allDocs?: LegalDocument[];
+  audits?: Pick<DocumentAudits, 'clbItems' | 'preventionAudit'>;
+  /** 定義済みの用語(本文中の該当箇所に下線。Ctrl/⌘+クリックで定義を表示) */
+  definitions?: ResolvedTermDefinition[];
+  onSelectTerm?: (id: string) => void;
+  onOpenCitationLink?: (articleId: string) => void;
+  onSelectDocument?: (docId: string, articleId?: string) => void;
   /** アウトラインで選ばれた条(そこへスクロールしてカーソルを置く) */
   selectedId?: string | null;
 }
@@ -93,11 +103,11 @@ function findByIdPos(doc: PmNode, id: string, types: string[]): number | null {
 
 const bodyOf = (a: { caption: string; paragraphs: unknown }) => JSON.stringify([a.caption, a.paragraphs]);
 
-export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, issues, issueTargets }: Props) {
+export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, issues, issueTargets, allDocs = [], audits, definitions, onSelectTerm, onOpenCitationLink, onSelectDocument }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const live = useRef({ doc, numbers, onChangeDoc, issues, issueTargets });
-  live.current = { doc, numbers, onChangeDoc, issues, issueTargets };
+  const live = useRef({ doc, numbers, onChangeDoc, issues, issueTargets, definitions, onSelectTerm });
+  live.current = { doc, numbers, onChangeDoc, issues, issueTargets, definitions, onSelectTerm };
   const styleKey = useRef('');
   styleKey.current = JSON.stringify(doc.style);
   const emitted = useRef(new Map<string, unknown>());
@@ -108,7 +118,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteSection, setConfirmDeleteSection] = useState(false);
   /** カーソルのある条・区分(条の設定パネルと区分の操作の対象) */
-  const [cursor, setCursor] = useState<{ articleId: string | null; containerId: string | null; elementId: string | null }>({ articleId: null, containerId: null, elementId: null });
+  const [cursor, setCursor] = useState<{ articleId: string | null; containerId: string | null; elementId: string | null; selectedText: string }>({ articleId: null, containerId: null, elementId: null, selectedText: '' });
 
   const applyArticleOpRef = useRef<((v: EditorView, u: Unit, r: OpResult | null) => boolean) | null>(null);
   const ctxBody = (view: EditorView) => {
@@ -303,7 +313,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
           }
         },
         props: {
-          decorations: (state) => buildDocDecorations(state.doc, live.current.numbers, live.current.doc.style, styleKey.current, live.current.issues, live.current.issueTargets),
+          decorations: (state) => buildDocDecorations(state.doc, live.current.numbers, live.current.doc.style, styleKey.current, live.current.issues, live.current.issueTargets, live.current.definitions),
           handlePaste: (view, event) => {
             const raw = event.clipboardData?.getData('text/plain') ?? '';
             const c = ctx(view);
@@ -317,6 +327,17 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
             return true;
           },
           handleDrop: () => true,
+          handleClick: (view, pos, event) => {
+            if (!(event.ctrlKey || event.metaKey)) return false;
+            // クリック位置の文字が用語の下線の中か(event.target は編集領域全体になることがあるため、位置から探す)
+            const at = view.domAtPos(pos).node;
+            const base = at.nodeType === 1 ? (at as HTMLElement) : at.parentElement;
+            const el = (base?.closest('.pm-term') ?? (event.target as HTMLElement | null)?.closest?.('.pm-term')) as HTMLElement | null;
+            const id = el?.dataset.term;
+            if (!id || !live.current.onSelectTerm) return false;
+            live.current.onSelectTerm(id);
+            return true;
+          },
         },
       }),
     ];
@@ -343,7 +364,8 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
             if (!articleId && t === 'article') articleId = n.attrs.id;
             if (!containerId && t.startsWith('container_') && t !== 'container_title') containerId = n.attrs.id;
           }
-          setCursor((c) => (c.articleId === articleId && c.containerId === containerId && c.elementId === elementId ? c : { articleId, containerId, elementId }));
+          const selectedText = next.selection.empty || next.selection.to - next.selection.from > 60 ? '' : next.doc.textBetween(next.selection.from, next.selection.to, '');
+          setCursor((c) => (c.articleId === articleId && c.containerId === containerId && c.elementId === elementId && c.selectedText === selectedText ? c : { articleId, containerId, elementId, selectedText }));
         }
         if (!tr.docChanged || tr.getMeta('reload') || tr.getMeta('noemit')) return;
         const id = tr.getMeta('articleEdit') as string | undefined;
@@ -450,7 +472,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
   // 番号の書式が変わったら表示を描き直す
   useEffect(() => {
     viewRef.current?.dispatch(viewRef.current.state.tr.setMeta('redecorate', true));
-  }, [doc.style, issues, issueTargets]);
+  }, [doc.style, issues, issueTargets, definitions]);
 
   const currentArt = useMemo(() => (cursor.articleId ? flattenArticles(doc.provisions).find((a) => a.id === cursor.articleId) ?? null : null), [cursor.articleId, doc.provisions]);
   const patchArticle = (patch: Partial<ArticleNode>) => {
@@ -529,6 +551,20 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
             </select>
           </label>
         </div>
+      )}
+      {currentArt && audits && (
+        <WholeEditorPanel
+          doc={doc}
+          allDocs={allDocs}
+          article={currentArt}
+          label={numbers.get(currentArt.id)?.displayLabel ?? '条'}
+          elementId={cursor.elementId}
+          selectedText={cursor.selectedText}
+          audits={audits}
+          onChangeDoc={onChangeDoc}
+          onOpenCitationLink={onOpenCitationLink}
+          onSelectDocument={onSelectDocument}
+        />
       )}
       <div ref={hostRef} className="pm-host pm-doc rounded-control border border-border bg-surface px-3" />
     </div>

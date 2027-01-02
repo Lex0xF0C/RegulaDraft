@@ -1,6 +1,7 @@
 import type { Node as PmNode } from 'prosemirror-model';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import type { ComputedNumberInfo, ItemNode, StyleConfig } from '../types/legal';
+import { segmentTextByTerms, type ResolvedTermDefinition } from '../utils/termDefinitions';
 import { computeItemNumbers, formatItemPrefix, formatNumberByStyle } from '../utils/numbering';
 
 /**
@@ -49,6 +50,42 @@ function articleSpecs(article: PmNode, label: string, style: StyleConfig, styleK
   return specs;
 }
 
+interface TermSpec { from: number; to: number; id: string; site: boolean }
+const termCache = new WeakMap<PmNode, { defs: ResolvedTermDefinition[]; specs: TermSpec[] }>();
+
+/** 条の先頭を 0 とした位置での、用語の出現箇所(条のノードと用語一覧が同じなら使い回す) */
+function termSpecs(article: PmNode, defs: ResolvedTermDefinition[]): TermSpec[] {
+  const hit = termCache.get(article);
+  if (hit && hit.defs === defs) return hit.specs;
+  const specs: TermSpec[] = [];
+  const articleId = article.attrs.id as string;
+  const scan = (node: PmNode, start: number, paragraphId: string, isItem: boolean) => {
+    const text = node.child(0).textContent;
+    const textStart = start + 2; // 要素の開始 + 本文ブロックの開始
+    if (text) {
+      let off = 0;
+      for (const seg of segmentTextByTerms(text, defs, { articleId, paragraphId, itemId: isItem ? (node.attrs.id as string) : undefined })) {
+        if (seg.def) specs.push({ from: textStart + off, to: textStart + off + seg.text.length, id: seg.def.id, site: Boolean(seg.isDefinitionSite) });
+        off += seg.text.length;
+      }
+    }
+    let p = start + 1 + node.child(0).nodeSize;
+    node.forEach((c, _o, i) => {
+      if (i === 0) return;
+      scan(c, p, paragraphId, true);
+      p += c.nodeSize;
+    });
+  };
+  let pos = 1 + article.child(0).nodeSize;
+  article.forEach((c, _o, i) => {
+    if (i === 0) return;
+    scan(c, pos, c.attrs.id as string, false);
+    pos += c.nodeSize;
+  });
+  termCache.set(article, { defs, specs });
+  return specs;
+}
+
 /** 文書全体(区分の入れ子を含む)の番号デコレーション */
 export function buildDocDecorations(
   doc: PmNode,
@@ -58,7 +95,9 @@ export function buildDocDecorations(
   /** 条ID → 確認が必要な事項の見出し(検査結果。条の外枠に印を付ける) */
   issues?: Map<string, string[]>,
   /** 項・号のID → 指摘(本文中の該当箇所があれば text)。文字単位の印に使う */
-  targets?: Map<string, IssueTarget[]>
+  targets?: Map<string, IssueTarget[]>,
+  /** 定義済みの用語(本文中の該当箇所に下線を付ける) */
+  terms?: ResolvedTermDefinition[]
 ): DecorationSet {
   const decos: Decoration[] = [];
   const walk = (parent: PmNode, start: number) => {
@@ -89,6 +128,11 @@ export function buildDocDecorations(
             }
             return true;
           });
+        }
+        if (terms && terms.length > 0) {
+          for (const t of termSpecs(n, terms)) {
+            decos.push(Decoration.inline(pos + t.from, pos + t.to, { class: t.site ? 'pm-term pm-term-site' : 'pm-term', 'data-term': t.id, title: 'Ctrl/⌘+クリックで定義を表示' }));
+          }
         }
         for (const s of articleSpecs(n, label, style, styleKey)) {
           decos.push(Decoration.node(pos + s.from, pos + s.to, { 'data-num': s.label }));

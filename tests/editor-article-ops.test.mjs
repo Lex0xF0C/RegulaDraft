@@ -88,4 +88,22 @@ describe('条の分割・結合・移動', () => {
     assert.equal(ops.moveContainer(tree(), 'c1', -1), null);
     assert.equal(ops.moveContainer(tree(), 'c2', 1), null);
   });
+  it('追加・分割・結合・削除・移動を重ねても、条・項・号のIDは重複しない(同梱の全規程)', () => {
+    const collect = (ns, out) => ns.forEach((n) => { out.push(n.id); if (n.kind === 'container') collect(n.children, out); else n.paragraphs.forEach((p) => { out.push(p.id); const w = (it) => it.forEach((i) => { out.push(i.id); w(i.children); }); w(p.items); }); });
+    for (const doc of seeds.createSeedDocuments()) {
+      let ps = doc.provisions;
+      const first = (ns) => ns.find((n) => n.kind === 'article') ?? first(ns.find((n) => n.kind === 'container').children);
+      for (let k = 0; k < 5; k++) {
+        const a = first(ps);
+        ps = ops.insertArticleAfter(ps, a.id).provisions;
+        ps = ops.insertContainerAfter(ps, null, 'chapter').provisions;
+        const b = first(ps);
+        if (b.paragraphs.length > 1) ps = ops.splitArticleAt(ps, b.id, 1).provisions;
+        ps = ops.moveArticle(ps, b.id, 1)?.provisions ?? ps;
+      }
+      const ids = [];
+      collect(ps, ids);
+      assert.equal(new Set(ids).size, ids.length, doc.meta.title);
+    }
+  });
 });

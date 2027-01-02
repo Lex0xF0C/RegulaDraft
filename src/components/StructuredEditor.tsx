@@ -353,7 +353,7 @@ export function StructuredEditor({
         </div>
         {wholeEditor ? (
           <Suspense fallback={<p className="text-sm text-muted">エディタを読み込み中…</p>}>
-            <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} issues={issuesByArticle} issueTargets={issueTargets} />
+            <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} issues={issuesByArticle} issueTargets={issueTargets} allDocs={allDocs} audits={audits} definitions={resolvedDefinitions} onSelectTerm={setActivePopupTermId} onOpenCitationLink={onOpenCitationLink} onSelectDocument={onSelectDocument} />
           </Suspense>
         ) : (
           renderProvisionTree(doc.provisions)
