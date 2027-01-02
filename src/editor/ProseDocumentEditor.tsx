@@ -7,9 +7,10 @@ import { EditorState, Plugin, TextSelection, type Transaction } from 'prosemirro
 import { EditorView } from 'prosemirror-view';
 import type { ArticleNode, ArticleSemanticRole, ComputedNumberInfo, ContainerLevel, ContainerNode, ItemNode, LegalDocument, ProvisionNode } from '../types/legal';
 import { CONTAINER_LEVEL_LABELS, flattenArticles } from '../utils/numbering';
+import { allowedChildLevels, articleAllowedIn, getStructureProfile, levelChoices, missingRequiredArticles } from '../utils/structureProfile';
 import { updateArticleInDoc, updateContainerInDoc } from '../utils/provisionOps';
 import { articleToPm, pmToArticle, provisionsToPmDoc } from './convert';
-import { appendInsideContainer, deleteArticle, deleteContainer, insertArticleAfter, insertContainerAfter, mergeWithNext, moveArticle, moveContainer, setContainerLevel, splitArticleAt, type StructOpResult } from './articleOps';
+import { addRequiredArticles, appendInsideContainer, deleteArticle, deleteContainer, insertArticleAfter, insertContainerAfter, mergeWithNext, moveArticle, moveContainer, setContainerLevel, splitArticleAt, type StructOpResult } from './articleOps';
 import { buildDocDecorations, type IssueTarget } from './numberDecorations';
 import { WholeEditorPanel } from '../components/WholeEditorPanel';
 import type { DocumentAudits } from '../utils/articleIssues';
@@ -187,7 +188,13 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
     appendIn: (kind: 'article' | 'container') => {
       if (!cursor.containerId) return setMessage('区分(章など)の中にカーソルを置いてください');
       const id = cursor.containerId;
-      runStruct((p) => appendInsideContainer(p, id, kind), kind === 'article' ? '区分の末尾に条を追加しました' : '区分の中に下位の区分を追加しました', kind === 'article' ? '追加できません' : 'これより下位の区分は作れません');
+      const childLevel = kind === 'container' ? allowedChildLevels(profile, cursorLevel())[0] : undefined;
+      if (kind === 'container' && !childLevel) return setMessage(`「${profile.label}」では、この区分の中に下位の区分は置けません`);
+      runStruct((p) => appendInsideContainer(p, id, kind, childLevel), kind === 'article' ? '区分の末尾に条を追加しました' : '区分の中に下位の区分を追加しました', kind === 'article' ? '追加できません' : 'これより下位の区分は作れません');
+    },
+    addRequired: () => {
+      const missing = missingRequiredArticles(live.current.doc, profile);
+      runStruct((p) => addRequiredArticles(p, missing), `「${profile.label}」の必須の条 ${missing.length}件を末尾に追加しました(標準文案の先頭を入れています)`, '追加する必須の条はありません');
     },
     remove: () => {
       const v = viewRef.current;
@@ -247,6 +254,17 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       if (r) return r;
     }
     return null;
+  };
+  const profile = useMemo(() => getStructureProfile(doc.profileId), [doc.profileId]);
+  const missingRequired = useMemo(() => (sections ? missingRequiredArticles(doc, profile) : []), [doc, profile, sections]);
+  const findParentLevel = (nodes: ProvisionNode[], id: string, parent: ContainerLevel | null): ContainerLevel | null | undefined => {
+    for (const n of nodes) {
+      if (n.kind !== 'container') continue;
+      if (n.id === id) return parent;
+      const r = findParentLevel(n.children, id, n.level);
+      if (r !== undefined) return r;
+    }
+    return undefined;
   };
   function cursorLevel(): ContainerLevel | null {
     return cursor.containerId ? findContainerLevel(doc.provisions, cursor.containerId) : null;
@@ -573,17 +591,20 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
           className="rounded-control border border-border bg-surface px-1 py-1"
         >
           {cursor.containerId ? null : <option value="">(区分の外)</option>}
-          {(Object.keys(CONTAINER_LEVEL_LABELS) as ContainerLevel[]).map((l) => (
+          {(cursor.containerId && cursorLevel() ? levelChoices(profile, findParentLevel(doc.provisions, cursor.containerId, null) ?? null, cursorLevel()!) : (Object.keys(CONTAINER_LEVEL_LABELS) as ContainerLevel[])).map((l) => (
             <option key={l} value={l}>{CONTAINER_LEVEL_LABELS[l].ja}</option>
           ))}
         </select>
-        <button type="button" disabled={!cursor.containerId} onClick={() => act.appendIn('article')} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer disabled:opacity-50">この区分の中に条を追加</button>
-        <button type="button" disabled={!cursor.containerId} onClick={() => act.appendIn('container')} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer disabled:opacity-50">この区分の中に下位の区分を追加</button>
+        <button type="button" disabled={!cursor.containerId || !articleAllowedIn(profile, cursorLevel())} title={cursor.containerId && !articleAllowedIn(profile, cursorLevel()) ? `「${profile.label}」では、この区分の直下に条は置けません` : undefined} onClick={() => act.appendIn('article')} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer disabled:opacity-50">この区分の中に条を追加</button>
+        <button type="button" disabled={!cursor.containerId || allowedChildLevels(profile, cursorLevel()).length === 0} title={cursor.containerId && allowedChildLevels(profile, cursorLevel()).length === 0 ? `「${profile.label}」では、この区分の中に下位の区分は置けません` : undefined} onClick={() => act.appendIn('container')} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer disabled:opacity-50">この区分の中に下位の区分を追加</button>
         {currentContainer && (
           <label className="inline-flex items-center gap-1 cursor-pointer">
             <input type="checkbox" checked={Boolean(currentContainer.isBranch)} onChange={(e) => live.current.onChangeDoc((prev) => updateContainerInDoc(prev, currentContainer.id, (c) => ({ ...c, isBranch: e.target.checked, manualBranch: e.target.checked ? c.manualBranch || String(prev.style.branchStartFrom) : c.manualBranch })))} />
             区分の枝番
           </label>
+        )}
+        {missingRequired.length > 0 && (
+          <button type="button" onClick={act.addRequired} title={missingRequired.map((m) => m.label).join('・')} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">{`「${profile.label}」の必須の条を追加(${missingRequired.length}件)`}</button>
         )}
         <button type="button" onClick={act.addSection} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分を追加</button>
         {confirmDeleteSection ? (
@@ -645,6 +666,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
           elementId={cursor.elementId}
           selectedText={cursor.selectedText}
           audits={audits}
+          profile={profile}
           onChangeDoc={onChangeDoc}
           onOpenCitationLink={onOpenCitationLink}
           onSelectDocument={onSelectDocument}

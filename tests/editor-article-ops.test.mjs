@@ -119,4 +119,14 @@ describe('条の分割・結合・移動', () => {
     none[0].level = 'division';
     assert.equal(ops.appendInsideContainer(none, 'c1', 'container'), null);
   });
+  it('必須の条の追加: 最後の区分の末尾に、見出しと標準文案つきで入る', () => {
+    const r = ops.addRequiredArticles(tree(), [{ label: '目的', alternatives: ['この規程は、〇〇を目的とする。'] }, { label: '定義' }]);
+    const kids = r.provisions[1].children;
+    assert.deepEqual(kids.map((k) => k.caption), ['a3', '目的', '定義']);
+    assert.equal(kids[1].paragraphs[0].content, 'この規程は、〇〇を目的とする。');
+    assert.equal(kids[2].paragraphs[0].content, '');
+    assert.equal(ops.addRequiredArticles(tree(), []), null);
+    const c = ops.appendInsideContainer(tree(), 'c1', 'container', 'division');
+    assert.equal(c.provisions[0].children.at(-1).level, 'division');
+  });
 });

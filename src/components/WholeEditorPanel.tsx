@@ -3,7 +3,9 @@ import type { ArticleNode, DefinedEntity, EntityKind, LegalDocument } from '../t
 import type { DocumentAudits } from '../utils/articleIssues';
 import { applyClbFixToDocument } from '../utils/clbAdvisor';
 import { applyPreventionFixToDocument } from '../utils/mistakePrevention';
-import { detectSentenceCues } from '../utils/provisionOps';
+import { detectSentenceCues, updateArticleInDoc } from '../utils/provisionOps';
+import { findSectionForCaption } from '../utils/structureProfile';
+import type { StructureProfile } from '../types/legal';
 
 /**
  * 全文エディタ(試験)の「この条の詳細」: 旧カードにあった、確認事項とワンクリック修正、用語・役職の登録、
@@ -19,6 +21,8 @@ interface Props {
   /** 選択中の文字列(用語登録の名前の初期値) */
   selectedText: string;
   audits: Pick<DocumentAudits, 'clbItems' | 'preventionAudit'>;
+  /** 構造プロファイル(記入ガイド・標準文案の出どころ) */
+  profile?: StructureProfile;
   onChangeDoc: (updater: (prev: LegalDocument) => LegalDocument) => void;
   onOpenCitationLink?: (articleId: string) => void;
   onSelectDocument?: (docId: string, articleId?: string) => void;
@@ -42,7 +46,7 @@ function textOf(article: ArticleNode, id: string | null): string {
   return '';
 }
 
-export function WholeEditorPanel({ doc, allDocs, article, label, elementId, selectedText, audits, onChangeDoc, onOpenCitationLink, onSelectDocument }: Props) {
+export function WholeEditorPanel({ doc, allDocs, article, label, elementId, selectedText, audits, profile, onChangeDoc, onOpenCitationLink, onSelectDocument }: Props) {
   const [defineOpen, setDefineOpen] = useState(false);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<EntityKind>('role');
@@ -54,6 +58,10 @@ export function WholeEditorPanel({ doc, allDocs, article, label, elementId, sele
   const incoming = allDocs
     .filter((d) => d.id !== doc.id)
     .flatMap((d) => (d.citations ?? []).filter((c) => c.targetDocId === doc.id && (c.targetArticleId === article.id || (c.targetArticleRef && c.targetArticleRef.includes(label)))).map((c) => ({ from: d, c })));
+  const section = profile ? findSectionForCaption(profile, article.caption) : undefined;
+  const firstEmpty = article.paragraphs.length > 0 && article.paragraphs[0].content.trim() === '';
+  const insertAlternative = (text: string) =>
+    onChangeDoc((prev) => updateArticleInDoc(prev, article.id, (a) => ({ ...a, paragraphs: a.paragraphs.map((p, i) => (i === 0 ? { ...p, content: text } : p)) })));
   const cues = detectSentenceCues(textOf(article, elementId));
 
   const openDefine = () => {
@@ -79,6 +87,19 @@ export function WholeEditorPanel({ doc, allDocs, article, label, elementId, sele
   const btn = 'px-2 py-0.5 rounded-control border border-border bg-surface cursor-pointer';
   return (
     <div className="space-y-2" aria-label="この条の詳細" role="group">
+      {section && (
+        <div className={box}>
+          <div className="font-medium text-primary">記入ガイド({section.label}): <span className="font-normal text-foreground">{section.guidance}</span></div>
+          {firstEmpty && section.alternatives && section.alternatives.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-muted">標準文案:</span>
+              {section.alternatives.map((alt, i) => (
+                <button key={i} type="button" className={btn} title={alt} onClick={() => insertAlternative(alt)}>{`案${i + 1}を入れる`}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {(prevention.length > 0 || clb.length > 0) && (
         <div className={box}>
           <div className="font-medium text-accent">この条の確認事項({prevention.length + clb.length}件)</div>

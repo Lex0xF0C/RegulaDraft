@@ -228,7 +228,7 @@ const CHILD_LEVEL: Partial<Record<ContainerNode['level'], ContainerNode['level']
 };
 
 /** 区分の中の末尾に、空の条(kind='article')または一段下の区分(kind='container')を加える */
-export function appendInsideContainer(nodes: ProvisionNode[], containerId: string, kind: 'article' | 'container'): StructOpResult | null {
+export function appendInsideContainer(nodes: ProvisionNode[], containerId: string, kind: 'article' | 'container', childLevel?: ContainerNode['level']): StructOpResult | null {
   let focusId = '';
   const out = withList(nodes, containerId, (list, idx) => {
     const c = list[idx];
@@ -237,7 +237,7 @@ export function appendInsideContainer(nodes: ProvisionNode[], containerId: strin
     const article: ArticleNode = { kind: 'article', id: makeId('art'), caption: '', paragraphs: [para] };
     let child: ProvisionNode = article;
     if (kind === 'container') {
-      const level = CHILD_LEVEL[c.level];
+      const level = childLevel ?? CHILD_LEVEL[c.level];
       if (!level) return null;
       child = { kind: 'container', id: makeId('ch'), level, title: '', children: [article] };
     }
@@ -247,4 +247,23 @@ export function appendInsideContainer(nodes: ProvisionNode[], containerId: strin
     return copy;
   });
   return out ? { provisions: out, focusId } : null;
+}
+
+/** 必須の条(見出し+標準文案の先頭)を、最後の区分の末尾(区分が無ければ本則の末尾)へまとめて加える */
+export function addRequiredArticles(nodes: ProvisionNode[], sections: { label: string; alternatives?: string[] }[]): StructOpResult | null {
+  if (sections.length === 0) return null;
+  const made: ArticleNode[] = sections.map((s) => ({
+    kind: 'article',
+    id: makeId('art'),
+    caption: s.label,
+    paragraphs: [{ id: makeId('para'), content: s.alternatives?.[0] ?? '', items: [] }],
+  }));
+  const focusId = made[0].paragraphs[0].id;
+  const last = nodes[nodes.length - 1];
+  if (last && last.kind === 'container') {
+    const copy = nodes.slice();
+    copy[copy.length - 1] = { ...last, children: [...last.children, ...made] };
+    return { provisions: copy, focusId };
+  }
+  return { provisions: [...nodes, ...made], focusId };
 }

@@ -56,4 +56,15 @@ describe('構造プロファイル', () => {
     assert.equal(sp.findSectionForCaption(profiles.STRUCTURE_PROFILES.ordinance, '目的')?.id, 'purpose');
     assert.equal(sp.findSectionForCaption(profiles.STRUCTURE_PROFILES.ordinance, '雑則'), undefined);
   });
+
+  it('足りない必須の条と、区分の種類の候補', () => {
+    const doc = seeds.createSeedDocuments()[0];
+    const strict = profiles.STRUCTURE_PROFILES.ordinance;
+    const stripped = { ...doc, provisions: [{ kind: 'article', id: 'z', caption: '雑則', paragraphs: [{ id: 'zp', content: '', items: [] }] }] };
+    const missing = sp.missingRequiredArticles(stripped, strict).map((s) => s.id);
+    assert.ok(missing.includes('purpose'));
+    assert.ok(!sp.missingRequiredArticles(doc, profiles.STRUCTURE_PROFILES.corporate_standard).some((s) => s.id === 'purpose'));
+    assert.deepEqual(sp.levelChoices(strict, null, 'chapter'), strict.allowedChildLevels.root);
+    assert.ok(sp.levelChoices(strict, 'chapter', 'part').includes('part'));
+  });
 });

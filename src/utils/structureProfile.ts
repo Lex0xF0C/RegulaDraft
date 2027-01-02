@@ -110,3 +110,17 @@ export function auditStructure(doc: LegalDocument, profile: StructureProfile = g
   }
   return items;
 }
+
+/** 見出しが一致する条がまだ無い必須の条(附則は含まない) */
+export function missingRequiredArticles(doc: LegalDocument, profile: StructureProfile = getStructureProfile(doc.profileId)): StructureRequiredSection[] {
+  const captions: string[] = [];
+  const walk = (nodes: ProvisionNode[]) => nodes.forEach((n) => (n.kind === 'article' ? captions.push(n.caption) : walk(n.children)));
+  walk(doc.provisions);
+  return profile.requiredSections.filter((s) => s.kind === 'article' && !captions.some((c) => matchesCaption(s, c)));
+}
+
+/** 区分 parentLevel(null=最上位)の直下に置ける、現在の区分の種類の候補(現在の種類は常に含める) */
+export function levelChoices(profile: StructureProfile, parentLevel: ContainerLevel | null, current: ContainerLevel): ContainerLevel[] {
+  const allowed = allowedChildLevels(profile, parentLevel);
+  return allowed.includes(current) ? allowed : [current, ...allowed];
+}
