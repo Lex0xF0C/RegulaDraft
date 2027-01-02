@@ -413,6 +413,12 @@ export function analyzeRegulationSuite(allDocs: LegalDocument[]): SuiteAnalysis 
     const connectedSubset = subsetNodes.filter((n) => !n.isIsolated);
     const visited = new Set<string>();
 
+    const canonicalParent = (cid: string): string | undefined => {
+      const ps = (nodeMap.get(cid)?.parentIds ?? []).filter((pid) => subsetIds.has(pid));
+      if (ps.length <= 1) return ps[0];
+      return [...ps].sort((x, y) => (nodeMap.get(y)?.hierarchyDepth ?? 1) - (nodeMap.get(x)?.hierarchyDepth ?? 1))[0];
+    };
+
     const buildEntry = (node: SuiteDocumentNode, ancestors: Set<string>): SuiteTreeEntry => {
       visited.add(node.doc.id);
       const nextAncestors = new Set(ancestors);
@@ -421,6 +427,8 @@ export function analyzeRegulationSuite(allDocs: LegalDocument[]): SuiteAnalysis 
       const children: SuiteTreeEntry[] = [];
       const sortedChildIds = [...node.childIds]
         .filter((cid) => subsetIds.has(cid))
+        // 親が複数ある文書は、最も深い階層の親の下にだけ置く(同じ文書が木に2回出ないように)
+        .filter((cid) => canonicalParent(cid) === node.doc.id)
         .sort((a, b) => {
           const na = nodeMap.get(a);
           const nb = nodeMap.get(b);

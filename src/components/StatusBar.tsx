@@ -8,12 +8,14 @@ interface StatusBarProps {
   errors: number;
   warnings: number;
   message: string;
+  /** 文書一覧のとき、件数のまとめ(文書・系統・委任・引用) */
+  suiteSummary?: string;
   storageError: boolean;
   onOpenReview: () => void;
 }
 
 /** ステータスバー。状態・位置・重大/要注意の件数(クリックで精査)・保存の状態。 */
-export function StatusBar({ doc, positionLabel, errors, warnings, message, storageError, onOpenReview }: StatusBarProps) {
+export function StatusBar({ doc, positionLabel, errors, warnings, message, suiteSummary, storageError, onOpenReview }: StatusBarProps) {
   const st = doc.status === 'under_revision' ? '改正中' : doc.status === 'repealed' ? '廃止' : '現行';
   return (
     <footer className="shrink-0 h-[22px] flex items-center gap-4 px-3 bg-background border-t border-border text-xs text-muted">
@@ -22,6 +24,7 @@ export function StatusBar({ doc, positionLabel, errors, warnings, message, stora
       </span>
       <span className="truncate max-w-[30%]">{doc.meta.title || '無題'}</span>
       {positionLabel && <span>{positionLabel}</span>}
+      {suiteSummary && <span>{suiteSummary}</span>}
       <span role="status" className="flex-1 min-w-0 truncate text-foreground">{message}</span>
       <button type="button" onClick={onOpenReview} className="flex items-center gap-2 cursor-pointer hover:text-foreground tabular-nums" title="精査・確定を開く" aria-label={`重大 ${errors}件、要注意 ${warnings}件。精査・確定を開く`}>
         <span className={`flex items-center gap-1 ${errors > 0 ? 'text-accent font-semibold' : ''}`}>

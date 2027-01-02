@@ -9,6 +9,7 @@ import { HelpSyntaxDialog } from './components/HelpSyntaxDialog';
 import { editorBridge, editorMenuItems, useEditorBridge } from './editor/editorBridge';
 import { revisionMark } from './utils/revisions';
 import { MenuBar, type MenuDef } from './components/MenuBar';
+import { RegulationSuiteDashboard } from './components/RegulationSuiteDashboard';
 import { PaneSplitter } from './components/PaneSplitter';
 import { StatusBar } from './components/StatusBar';
 import { ToolBar } from './components/ToolBar';
@@ -36,6 +37,7 @@ import type {
 } from './types/legal';
 import { useSettledValue } from './utils/useSettledValue';
 import { runAllAudits, summarizeDocumentIssues } from './utils/articleIssues';
+import { analyzeRegulationSuite } from './utils/suiteGraph';
 import { computeDocumentNumbers } from './utils/numbering';
 import { buildSuiteBackupPayload, migrateDocument, migrateDocumentCollection } from './utils/migration';
 
@@ -98,6 +100,8 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
   const [clbKnowledgeOpen, setClbKnowledgeOpen] = useState(false);
   const [openMetaSignal, setOpenMetaSignal] = useState(0);
   const [styleDialogOpen, setStyleDialogOpen] = useState(false);
+  const [graphOpen, setGraphOpen] = useState(false);
+  const suiteSummary = useMemo(() => analyzeRegulationSuite(documents).stats, [documents]);
   // ペイン幅(左のアウトライン・右のインスペクタ)。境をドラッグして変え、この端末に保存する
   const [paneW, setPaneW] = useState<{ outline: number; inspector: number }>(() => {
     try {
@@ -383,6 +387,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
       items: [
         { label: '文書一覧', checked: activeScreen === 'suite', onSelect: () => { setOverlay(null); setActiveScreen('suite'); } },
         { label: '執筆', checked: activeScreen === 'edit', onSelect: () => { setOverlay(null); setActiveScreen('edit'); } },
+        { label: '依存関係グラフ…', onSelect: () => { setOverlay(null); setActiveScreen('suite'); setGraphOpen(true); } },
         { type: 'separator' },
         { label: '変更箇所を表示しない', disabled: (activeDoc.revisions?.length ?? 0) === 0, checked: bridge.baselineRevId === '', onSelect: () => editorBridge.setBaseline('') },
         ...(activeDoc.revisions ?? []).map((r) => ({
@@ -473,8 +478,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
             handleStartRevision();
             setActiveScreen('edit');
           }}
-          onGoToReview={() => setOverlay('review')}
-          onGoToPublish={() => setOverlay('publish')}
+          onOpenGraph={() => setGraphOpen(true)}
           onOpenCitationForDoc={(docId) => {
             setActiveDocId(docId);
             setCitationActiveArticleId(undefined);
@@ -730,6 +734,34 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
         onDeleteRevision={handleDeleteRevision}
       />
 
+      {graphOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-foreground/30 p-4" onClick={() => setGraphOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="依存関係グラフ" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') setGraphOpen(false); }} className="flex flex-col w-full max-w-6xl h-[90vh] bg-surface border border-border shadow-xl">
+            <div className="shrink-0 flex items-center justify-between px-4 py-2 border-b border-border bg-background">
+              <h2 className="text-sm font-semibold">依存関係グラフ・系統別の階層</h2>
+              <Button size="sm" tone="quiet" onClick={() => setGraphOpen(false)}>閉じる</Button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-auto p-4">
+              <RegulationSuiteDashboard
+                activeDoc={activeDoc}
+                allDocs={documents}
+                onSelectDocument={(docId, articleId) => {
+                  setActiveDocId(docId);
+                  setSelectedNodeId(articleId ?? null);
+                  setGraphOpen(false);
+                  if (articleId) setActiveScreen('edit');
+                }}
+                onOpenCitationForDoc={(docId) => {
+                  setActiveDocId(docId);
+                  setCitationActiveArticleId(undefined);
+                  setCitationDialogOpen(true);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       <HelpSyntaxDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       <ClbKnowledgeDialog
@@ -743,6 +775,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
         errors={issueSummary.errors}
         warnings={issueSummary.warnings}
         message={statusMessage}
+        suiteSummary={activeScreen === 'suite' ? `文書${documents.length}件・系統${suiteSummary.systemCount}・委任${suiteSummary.delegationCount}・引用${suiteSummary.citationCount}` : undefined}
         storageError={!!storageError}
         onOpenReview={() => setOverlay('review')}
       />

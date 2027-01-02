@@ -1,24 +1,10 @@
-import {
-  ArrowRight,
-  FileEdit,
-  FilePlus2,
-  FileText,
-  GitCompare,
-  Globe,
-  Link2,
-  PenLine,
-  ShieldAlert,
-  ShieldCheck,
-  SlidersHorizontal,
-} from 'lucide-react';
-import { useMemo } from 'react';
+import { ChevronDown, ChevronRight, FileEdit, Link2, PenLine } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { LegalDocument } from '../types/legal';
-import { computeDocumentNumbers, countArticles, flattenArticles } from '../utils/numbering';
-import { analyzeRegulationSuite, inferDocumentCategory, inferRegulationSystem } from '../utils/suiteGraph';
-import { normalizeSemanticRole } from '../utils/xmlAudit';
+import { computeDocumentNumbers, countArticles } from '../utils/numbering';
+import { analyzeRegulationSuite, type SuiteDocumentNode, type SuiteTreeEntry } from '../utils/suiteGraph';
 import type { AddDocumentMode } from './DocumentAddDialog';
-import { RegulationSuiteDashboard } from './RegulationSuiteDashboard';
-import { Button, Surface } from './ui';
+import { Button } from './ui';
 
 interface SuitePortalViewProps {
   activeDoc: LegalDocument;
@@ -27,355 +13,190 @@ interface SuitePortalViewProps {
   onOpenAddDialog: (mode: AddDocumentMode) => void;
   onGoToEdit: () => void;
   onStartRevisionAndEdit: () => void;
-  onGoToReview: () => void;
-  onGoToPublish: () => void;
   onOpenCitationForDoc: (docId: string) => void;
+  onOpenGraph: () => void;
 }
 
-export function SuitePortalView({
-  activeDoc,
-  allDocs,
-  onSelectDocument,
-  onOpenAddDialog,
-  onGoToEdit,
-  onStartRevisionAndEdit,
-  onGoToReview,
-  onGoToPublish,
-  onOpenCitationForDoc,
-}: SuitePortalViewProps) {
-  const suiteAnalysis = useMemo(() => analyzeRegulationSuite(allDocs), [allDocs]);
-  const activeNodeInfo = suiteAnalysis.nodeMap.get(activeDoc.id);
-  const activeStats = useMemo(() => countArticles(activeDoc.provisions), [activeDoc.provisions]);
+const statusLabel = (d: LegalDocument) => (d.status === 'under_revision' ? '改正中' : d.status === 'repealed' ? '廃止' : '現行');
+
+/** 文書一覧: 左に系統ツリー、中央に文書の表、右に選んだ文書の詳細(3列)。 */
+export function SuitePortalView({ activeDoc, allDocs, onSelectDocument, onGoToEdit, onStartRevisionAndEdit, onOpenCitationForDoc, onOpenGraph }: SuitePortalViewProps) {
+  const suite = useMemo(() => analyzeRegulationSuite(allDocs), [allDocs]);
+  const [system, setSystem] = useState<string | null>(null);
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const activeNode = suite.nodeMap.get(activeDoc.id);
+  const stats = useMemo(() => countArticles(activeDoc.provisions), [activeDoc.provisions]);
+
+  const rows = useMemo(() => {
+    const list: SuiteDocumentNode[] = [];
+    for (const g of suite.systems) if (!system || g.systemName === system) list.push(...g.nodes);
+    return list;
+  }, [suite, system]);
 
   // 他規程から選択中規程への参照
-  const incomingToActiveDoc = useMemo(() => {
-    const list: {
-      sourceDoc: LegalDocument;
-      sourceArticleId: string;
-      sourceArticleLabel: string;
-      phrase: string;
-      targetArticleRef?: string;
-    }[] = [];
-
+  const incoming = useMemo(() => {
+    const out: { sourceDoc: LegalDocument; articleId: string; label: string; phrase: string; ref?: string }[] = [];
     for (const d of allDocs) {
       if (d.id === activeDoc.id) continue;
-      const dNums = computeDocumentNumbers(d);
-      for (const cite of d.citations || []) {
-        if (cite.targetDocId === activeDoc.id) {
-          list.push({
-            sourceDoc: d,
-            sourceArticleId: cite.sourceArticleId,
-            sourceArticleLabel: dNums.get(cite.sourceArticleId)?.displayLabel || '条',
-            phrase: cite.phrase,
-            targetArticleRef: cite.targetArticleRef,
-          });
-        }
+      const nums = computeDocumentNumbers(d);
+      for (const c of d.citations || []) {
+        if (c.targetDocId === activeDoc.id) out.push({ sourceDoc: d, articleId: c.sourceArticleId, label: nums.get(c.sourceArticleId)?.displayLabel || '条', phrase: c.phrase, ref: c.targetArticleRef });
       }
     }
-    return list;
+    return out;
   }, [allDocs, activeDoc.id]);
+  const outgoingCount = activeNode?.outgoingDocCitations.length ?? 0;
+  const delegationLinks = (activeNode?.childIds.length ?? 0) + (activeNode?.parentIds.length ?? 0);
 
-  // 選択中規程内の委任・制裁条項のリンク状況
-  const activeDocLinkedRoles = useMemo(() => {
-    const nums = computeDocumentNumbers(activeDoc);
-    return flattenArticles(activeDoc.provisions)
-      .filter((a) => !a.isDeleted)
-      .map((a) => ({
-        art: a,
-        role: normalizeSemanticRole(a.semanticRole),
-        label: nums.get(a.id)?.displayLabel || '条',
-      }))
-      .filter((item) => item.role === 'delegation' || item.role === 'penalty')
-      .map((item) => ({
-        articleId: item.art.id,
-        label: item.label,
-        caption: item.art.caption,
-        role: item.role,
-        linkedCitations: (activeDoc.citations || []).filter(
-          (c) => c.sourceArticleId === item.art.id
-        ),
-      }));
-  }, [activeDoc]);
+  const open = (id: string) => {
+    onSelectDocument(id);
+    onGoToEdit();
+  };
 
-  const brokenCount = useMemo(
-    () =>
-      suiteAnalysis.docCitationEdges.filter(
-        (e) =>
-          e.status === 'deleted_target' ||
-          e.status === 'missing_doc' ||
-          e.status === 'missing_article'
-      ).length,
-    [suiteAnalysis.docCitationEdges]
-  );
+  const renderEntry = (e: SuiteTreeEntry, depth: number): React.ReactNode => {
+    const n = e.node;
+    const sel = n.doc.id === activeDoc.id;
+    const isClosed = !!closed[n.doc.id];
+    return (
+      <li key={n.doc.id} role="none">
+        <div role="treeitem" aria-selected={sel} aria-level={depth + 1} className={`flex items-center gap-0.5 pr-2 ${sel ? 'bg-selected' : 'hover:bg-background'}`} style={{ paddingLeft: 4 + depth * 14 }}>
+          {e.children.length > 0 ? (
+            <button type="button" aria-label={`${n.doc.meta.title}を${isClosed ? '開く' : '閉じる'}`} onClick={() => setClosed((c) => ({ ...c, [n.doc.id]: !c[n.doc.id] }))} className="p-0.5 text-muted cursor-pointer">
+              {isClosed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          ) : (
+            <span className="w-5" />
+          )}
+          <button type="button" onClick={() => onSelectDocument(n.doc.id)} onDoubleClick={() => open(n.doc.id)} className="flex-1 min-w-0 text-left truncate py-1 cursor-pointer" title={n.doc.meta.title}>
+            {n.doc.meta.title}
+          </button>
+        </div>
+        {!isClosed && e.children.length > 0 && <ul role="group">{e.children.map((c) => renderEntry(c, depth + 1))}</ul>}
+      </li>
+    );
+  };
 
   return (
-    <main className="flex-1 min-h-0 overflow-y-auto bg-background">
-      <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-5">
-        {/* 1. 目的別スタートガイド（タスクランチャー） */}
-        <section aria-label="作業の開始方法" className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h1 className="text-base sm:text-lg font-semibold text-foreground tracking-tight">
-                社内規程体系ポータル — どこから作業を始めますか？
-              </h1>
-              <p className="text-xs text-muted mt-0.5">
-                既存規程のつながりと階層を俯瞰してから、新規基準の策定・既存規程の改定・Word取り込みへ進めます。
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-xs text-muted tabular-nums">
-              <span>管理規程: <strong className="text-foreground">{allDocs.length}件</strong></span>
-              <span>系統数: <strong className="text-foreground">{suiteAnalysis.systems.length}系統</strong></span>
-              {brokenCount > 0 && (
-                <span className="text-accent font-semibold">引用要確認: {brokenCount}件</span>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <button
-              type="button"
-              onClick={() => onOpenAddDialog('new_draft')}
-              className="text-left p-3.5 rounded-card border border-border bg-surface hover:border-primary/60 hover:bg-primary/5 transition-colors cursor-pointer group flex items-start gap-3"
-            >
-              <div className="p-2 rounded-control bg-primary/10 text-primary shrink-0">
-                <FilePlus2 className="w-4 h-4" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-xs font-semibold text-foreground flex items-center justify-between gap-1">
-                  <span>新規規程・下位基準を策定する</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-muted group-hover:text-primary shrink-0" />
-                </div>
-                <p className="text-xs text-muted leading-relaxed">
-                  上位規程から委任される基準・要領（例：インシデント対応基準）や独立規程を標準骨子から作成します。
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onOpenAddDialog('text_import')}
-              className="text-left p-3.5 rounded-card border border-border bg-surface hover:border-primary/60 hover:bg-primary/5 transition-colors cursor-pointer group flex items-start gap-3"
-            >
-              <div className="p-2 rounded-control bg-primary/10 text-primary shrink-0">
-                <FileText className="w-4 h-4" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-xs font-semibold text-foreground flex items-center justify-between gap-1">
-                  <span>Word・PDFの既存原文をXML化する</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-muted group-hover:text-primary shrink-0" />
-                </div>
-                <p className="text-xs text-muted leading-relaxed">
-                  手元のテキストを貼り付けると、章・条・項・号・附則を自動解析して構造化規程へ変換します。
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onOpenAddDialog('xml_egov')}
-              className="text-left p-3.5 rounded-card border border-border bg-surface hover:border-primary/60 hover:bg-primary/5 transition-colors cursor-pointer group flex items-start gap-3"
-            >
-              <div className="p-2 rounded-control bg-primary/10 text-primary shrink-0">
-                <Globe className="w-4 h-4" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-xs font-semibold text-foreground flex items-center justify-between gap-1">
-                  <span>参照法令(e-Gov)・JSONを読み込む</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-muted group-hover:text-primary shrink-0" />
-                </div>
-                <p className="text-xs text-muted leading-relaxed">
-                  個人情報保護法や労基法など外部根拠法令の取込、または保存済みJSONファイルの復元を行います。
-                </p>
-              </div>
-            </button>
-          </div>
-        </section>
-
-        {/* 2. 規程体系ダッシュボード ＋ 選択中規程のアクションパネル */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* 左側：広々とした体系ツリー・相互参照グラフ */}
-          <div className="lg:col-span-8 min-w-0">
-            <RegulationSuiteDashboard
-              activeDoc={activeDoc}
-              allDocs={allDocs}
-              onSelectDocument={(docId, articleId) => {
-                onSelectDocument(docId, articleId);
-                if (articleId) {
-                  onGoToEdit();
-                }
-              }}
-              onOpenCitationForDoc={(targetDocId) => onOpenCitationForDoc(targetDocId)}
-            />
-          </div>
-
-          {/* 右側：選択中規程の詳細・次ステップ遷移パネル */}
-          <div className="lg:col-span-4 space-y-4">
-            <Surface className="p-4 space-y-4 border-primary/30">
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-primary">
-                    {inferRegulationSystem(activeDoc)} · {inferDocumentCategory(activeDoc)}
-                  </span>
-                  <span
-                    className={`text-xs px-2 py-0.5 rounded-control font-medium border ${
-                      activeDoc.status === 'under_revision'
-                        ? 'bg-accent/10 text-accent border-accent/30'
-                        : activeDoc.status === 'repealed'
-                        ? 'bg-muted/10 text-muted border-border line-through'
-                        : 'bg-valid/10 text-valid border-valid/30'
-                    }`}
-                  >
-                    {activeDoc.status === 'under_revision'
-                      ? '一部改正案 審議中'
-                      : activeDoc.status === 'repealed'
-                      ? '廃止（旧規程）'
-                      : '現行規程'}
-                  </span>
-                </div>
-
-                <h2 className="text-base font-semibold text-foreground leading-snug">
-                  {activeDoc.meta.title}
-                </h2>
-                <p className="text-xs text-muted tabular-nums">
-                  {activeNodeInfo?.hierarchyDepthLabel || '単体'} · {activeStats.total}条
-                  {activeDoc.meta.department ? ` · 所管: ${activeDoc.meta.department}` : ''}
-                </p>
-                <p className="text-xs text-muted tabular-nums">
-                  施行日 {activeDoc.meta.effectiveDate} · 版履歴 {activeDoc.revisions?.length ?? 0}件
-                </p>
-              </div>
-
-              {/* メイン遷移CTA */}
-              <div className="space-y-2 pt-1 border-t border-border/60">
-                <Button
-                  tone="primary"
-                  className="w-full justify-between"
-                  onClick={onGoToEdit}
-                >
-                  <span className="flex items-center gap-1.5">
-                    <PenLine className="w-4 h-4" />
-                    <span>この規程を執筆・編集画面で開く</span>
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-
-                {(activeDoc.status || 'active') === 'active' && (
-                  <Button
-                    tone="quiet"
-                    className="w-full justify-between"
-                    onClick={onStartRevisionAndEdit}
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <FileEdit className="w-4 h-4 text-primary" />
-                      <span>現行版を保存して「改正」を開始する</span>
-                    </span>
-                    <ArrowRight className="w-4 h-4 text-muted" />
-                  </Button>
-                )}
-              </div>
-            </Surface>
-
-            {/* 他規程からの参照（改廃時の影響範囲） */}
-            <Surface className="p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-valid" />
-                  この規程を参照している他規程 ({incomingToActiveDoc.length}件)
-                </span>
-              </div>
-              {incomingToActiveDoc.length === 0 ? (
-                <p className="text-xs text-muted leading-relaxed">
-                  他規程からの直接引用リンクは登録されていません。改定・条番号変更時の他規程への波及は軽微です。
-                </p>
-              ) : (
-                <div className="space-y-1.5">
-                  {incomingToActiveDoc.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="p-2 rounded-control bg-background border border-border flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-semibold text-foreground truncate">
-                          {item.sourceDoc.meta.title} ({item.sourceArticleLabel})
-                        </div>
-                        <p className="text-xs text-muted truncate">
-                          「{item.phrase}」
-                          {item.targetArticleRef ? ` → ${item.targetArticleRef}` : ''}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectDocument(item.sourceDoc.id, item.sourceArticleId);
-                          onGoToEdit();
-                        }}
-                        className="text-xs text-primary hover:underline cursor-pointer shrink-0 font-medium"
-                      >
-                        開く
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Surface>
-
-            {/* 委任・制裁条項の外部連携 */}
-            {activeDocLinkedRoles.length > 0 && (
-              <Surface className="p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-primary" />
-                    委任・制裁条項のリンク ({activeDocLinkedRoles.length}件)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenCitationForDoc(activeDoc.id)}
-                    className="text-xs text-primary hover:underline cursor-pointer flex items-center gap-1"
-                  >
-                    <Link2 className="w-3 h-3" />
-                    リンク管理
-                  </button>
-                </div>
-                <div className="space-y-1.5">
-                  {activeDocLinkedRoles.map((item) => {
-                    const hasLink = item.linkedCitations.length > 0;
-                    return (
-                      <div
-                        key={item.articleId}
-                        className="p-2 rounded-control bg-background border border-border flex items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate font-medium text-foreground">
-                            <span className="text-primary mr-1">
-                              {item.role === 'delegation' ? '[委任]' : '[制裁]'}
-                            </span>
-                            {item.label}（{item.caption || '無題'}）
-                          </div>
-                          <div className={`text-xs truncate ${hasLink ? 'text-muted' : 'text-accent'}`}>
-                            {hasLink
-                              ? `連携先: ${item.linkedCitations.map((c) => c.targetDocTitle || c.phrase).join(' / ')}`
-                              : 'リンク先未設定'}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectDocument(activeDoc.id, item.articleId);
-                            onGoToEdit();
-                          }}
-                          className="text-xs text-primary hover:underline cursor-pointer shrink-0"
-                        >
-                          編集
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </Surface>
-            )}
-          </div>
+    <main className="flex-1 min-h-0 flex bg-background text-sm">
+      {/* 左: 系統ツリー */}
+      <aside aria-label="系統ツリー" className="w-64 shrink-0 flex flex-col bg-surface border-r border-border min-h-0">
+        <div className="px-3 py-2 border-b border-border flex items-center justify-between">
+          <h2 className="text-sm font-semibold">系統</h2>
+          <button type="button" onClick={() => setSystem(null)} className={`text-xs cursor-pointer ${system === null ? 'text-muted' : 'text-primary hover:underline'}`}>すべて</button>
         </div>
-      </div>
+        <ul role="tree" aria-label="規程の系統と委任の階層" className="flex-1 overflow-y-auto py-1">
+          {suite.systems.map((g) => (
+            <li key={g.systemName} role="none" className="mb-1">
+              <button type="button" onClick={() => setSystem(system === g.systemName ? null : g.systemName)} aria-pressed={system === g.systemName} className={`w-full text-left px-3 py-1 font-semibold cursor-pointer flex justify-between ${system === g.systemName ? 'bg-selected' : 'hover:bg-background'}`}>
+                <span className="truncate">{g.systemName}</span>
+                <span className="text-xs text-muted tabular-nums">{g.nodes.length}</span>
+              </button>
+              <ul role="group">
+                {g.connectedTrees.map((t) => renderEntry(t, 0))}
+                {g.isolatedNodes.map((n) => renderEntry({ node: n, children: [] }, 0))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+        <div className="px-3 py-2 border-t border-border">
+          <Button size="sm" tone="quiet" className="w-full" onClick={onOpenGraph}>依存関係グラフ…</Button>
+        </div>
+      </aside>
+
+      {/* 中央: 文書の表 */}
+      <section aria-label="文書の表" className="flex-1 min-w-0 min-h-0 overflow-auto bg-surface">
+        <table className="w-full border-collapse">
+          <caption className="sr-only">規程・文書の一覧(行を選ぶと右に詳細。ダブルクリックまたはEnterで執筆へ)</caption>
+          <thead className="sticky top-0 bg-background text-left text-xs text-muted">
+            <tr>
+              {['文書名', '系統', '種別', '階層', '状態', '施行日'].map((h) => (
+                <th key={h} scope="col" className="px-3 py-1.5 font-medium border-b border-border whitespace-nowrap">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((n) => {
+              const sel = n.doc.id === activeDoc.id;
+              return (
+                <tr
+                  key={n.doc.id}
+                  tabIndex={0}
+                  aria-selected={sel}
+                  onClick={() => onSelectDocument(n.doc.id)}
+                  onDoubleClick={() => open(n.doc.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') open(n.doc.id);
+                    else if (e.key === ' ') { e.preventDefault(); onSelectDocument(n.doc.id); }
+                  }}
+                  className={`cursor-pointer border-b border-border/60 focus-visible:outline-2 focus-visible:outline-primary ${sel ? 'bg-selected' : 'hover:bg-background'}`}
+                >
+                  <td className="px-3 py-1.5 font-medium">{n.doc.meta.title}</td>
+                  <td className="px-3 py-1.5 text-muted">{n.systemName}</td>
+                  <td className="px-3 py-1.5 text-muted whitespace-nowrap">{n.documentCategory}</td>
+                  <td className="px-3 py-1.5 text-muted whitespace-nowrap">{n.hierarchyDepthLabel}</td>
+                  <td className={`px-3 py-1.5 whitespace-nowrap ${n.doc.status === 'under_revision' ? 'text-accent font-medium' : 'text-muted'}`}>{statusLabel(n.doc)}</td>
+                  <td className="px-3 py-1.5 text-muted whitespace-nowrap tabular-nums">{n.doc.meta.effectiveDate}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+
+      {/* 右: 詳細 */}
+      <aside aria-label="選択した文書の詳細" className="w-80 shrink-0 min-h-0 overflow-y-auto bg-surface border-l border-border p-4 space-y-3">
+        <div>
+          <div className="text-xs text-muted">{activeNode?.systemName} · {activeNode?.documentCategory}</div>
+          <h2 className="text-base font-semibold leading-snug mt-0.5">{activeDoc.meta.title}</h2>
+        </div>
+        <dl className="grid grid-cols-[5.5rem_1fr] gap-y-1 text-xs">
+          <dt className="text-muted">状態</dt><dd>{statusLabel(activeDoc)}</dd>
+          <dt className="text-muted">階層</dt><dd>{activeNode?.hierarchyDepthLabel ?? '単体'}</dd>
+          <dt className="text-muted">条数</dt><dd className="tabular-nums">{stats.total}条</dd>
+          <dt className="text-muted">所管</dt><dd>{activeDoc.meta.department || '未設定'}</dd>
+          <dt className="text-muted">規程番号</dt><dd>{activeDoc.meta.lawNum || '未設定'}</dd>
+          <dt className="text-muted">施行日</dt><dd className="tabular-nums">{activeDoc.meta.effectiveDate}</dd>
+          <dt className="text-muted">版履歴</dt><dd className="tabular-nums">{activeDoc.revisions?.length ?? 0}件</dd>
+        </dl>
+        <div className="space-y-1.5 pt-2 border-t border-border">
+          <Button tone="primary" className="w-full" onClick={onGoToEdit}>
+            <PenLine className="w-4 h-4" />
+            執筆で開く
+          </Button>
+          {(activeDoc.status || 'active') === 'active' && (
+            <Button tone="quiet" className="w-full" onClick={onStartRevisionAndEdit} title="現行版を履歴に保存して、改正案の編集に入ります">
+              <FileEdit className="w-4 h-4" />
+              改正を開始して開く
+            </Button>
+          )}
+        </div>
+        <div className="pt-2 border-t border-border space-y-1 text-xs">
+          <div className="flex items-center justify-between">
+            <span>委任リンク {delegationLinks}件 · 引用 {outgoingCount}件</span>
+            <button type="button" onClick={() => onOpenCitationForDoc(activeDoc.id)} className="text-primary hover:underline cursor-pointer flex items-center gap-1">
+              <Link2 className="w-3 h-3" />リンク管理…
+            </button>
+          </div>
+          <details>
+            <summary className="cursor-pointer text-muted">この規程を参照している他規程 ({incoming.length}件)</summary>
+            {incoming.length === 0 ? (
+              <p className="mt-1 text-muted">他規程からの引用リンクはありません。</p>
+            ) : (
+              <ul className="mt-1 space-y-1">
+                {incoming.map((it, i) => (
+                  <li key={i} className="flex items-center justify-between gap-2 border border-border px-2 py-1">
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{it.sourceDoc.meta.title} ({it.label})</span>
+                      <span className="block truncate text-muted">「{it.phrase}」{it.ref ? ` → ${it.ref}` : ''}</span>
+                    </span>
+                    <button type="button" onClick={() => { onSelectDocument(it.sourceDoc.id, it.articleId); onGoToEdit(); }} className="text-primary hover:underline cursor-pointer shrink-0">開く</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </details>
+        </div>
+      </aside>
     </main>
   );
 }
