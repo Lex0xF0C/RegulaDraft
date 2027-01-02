@@ -316,7 +316,21 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
     if (!host) return;
     const on = () => editorBridge.activate(edId, commands);
     host.addEventListener('focusin', on);
-    return () => host.removeEventListener('focusin', on);
+    // 変換中に Alt などの修飾キーだけを押すと、ProseMirror は keyCode が 229 でないキーを見て
+    // 「DOMの変更を今すぐ取り込む」処理(forceFlush)を走らせ、未確定の文字列を確定扱いで取り込んで表示を作り直し、
+    // 変換が壊れることがある。変換中の修飾キー単独・ファンクションキーは ProseMirror に渡さない。
+    const guardKey = (e: KeyboardEvent) => {
+      if (!viewRef.current?.composing) return;
+      const mod = ['Alt', 'Control', 'Shift', 'Meta', 'AltGraph', 'CapsLock', 'ContextMenu'].includes(e.key) || /^F\d+$/.test(e.key);
+      if (mod) e.stopPropagation();
+    };
+    host.addEventListener('keydown', guardKey, true);
+    host.addEventListener('keyup', guardKey, true);
+    return () => {
+      host.removeEventListener('focusin', on);
+      host.removeEventListener('keydown', guardKey, true);
+      host.removeEventListener('keyup', guardKey, true);
+    };
   }, []);
 
   useEffect(() => {
