@@ -42,6 +42,8 @@ interface Props {
   onSelectDocument?: (docId: string, articleId?: string) => void;
   /** アウトラインで選ばれた条(そこへスクロールしてカーソルを置く) */
   selectedId?: string | null;
+  /** 用語ポップアップなどからの「この条へ移る」要求(n が変わるたびに移る) */
+  jumpRequest?: { id: string; n: number } | null;
 }
 
 type Unit = { id: string; kind: 'article' | 'title'; node: PmNode; pos: number; end: number };
@@ -103,7 +105,7 @@ function findByIdPos(doc: PmNode, id: string, types: string[]): number | null {
 
 const bodyOf = (a: { caption: string; paragraphs: unknown }) => JSON.stringify([a.caption, a.paragraphs]);
 
-export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, issues, issueTargets, allDocs = [], audits, definitions, onSelectTerm, onOpenCitationLink, onSelectDocument }: Props) {
+export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, jumpRequest, issues, issueTargets, allDocs = [], audits, definitions, onSelectTerm, onOpenCitationLink, onSelectDocument }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const live = useRef({ doc, numbers, onChangeDoc, issues, issueTargets, definitions, onSelectTerm });
@@ -464,11 +466,12 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
 
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || !selectedId) return;
-    const pos = findByIdPos(view.state.doc, selectedId, ['article']);
+    const target = jumpRequest?.id ?? selectedId;
+    if (!view || !target) return;
+    const pos = findByIdPos(view.state.doc, target, ['article']);
     if (pos === null) return;
     view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(pos + 2))).scrollIntoView());
-  }, [selectedId]);
+  }, [selectedId, jumpRequest]);
 
   // 条番号などの表示が変わったら(枝番の切替・条の入れ替えなど)描き直す
   const labelSig = useMemo(() => {

@@ -1,6 +1,4 @@
 import {
-  ArrowDown,
-  ArrowUp,
   BookmarkPlus,
   BookOpen,
   CheckCircle2,
@@ -16,16 +14,12 @@ import type {
   AppendixTable,
   ArticleNode,
   ComputedNumberInfo,
-  ContainerLevel,
-  ContainerNode,
   DefinedEntity,
   EntityKind,
   LegalDocument,
-  ProvisionNode,
   SupplProvisionBlock,
 } from '../types/legal';
 import {
-  CONTAINER_LEVEL_LABELS,
 } from '../utils/numbering';
 import { useSettledValue } from '../utils/useSettledValue';
 import type { DocumentAudits } from '../utils/articleIssues';
@@ -34,13 +28,11 @@ import {
   type ResolvedTermDefinition,
 } from '../utils/termDefinitions';
 import {
-  appendInsideContainerInDoc,
   deleteProvisionInDoc,
   insertArticleAfterInDoc,
   makeId,
   moveProvisionInDoc,
   updateArticleInDoc,
-  updateContainerInDoc,
 } from '../utils/provisionOps';
 import { ArticleCard, type ArticleCardContext } from './ArticleCard';
 import { DocumentMetaPanel } from './DocumentMetaPanel';
@@ -77,6 +69,7 @@ export function StructuredEditor({
   onOpenRevisionDiff,
 }: StructuredEditorProps) {
   const [activePopupTermId, setActivePopupTermId] = useState<string | null>(null);
+  const [jumpRequest, setJumpRequest] = useState<{ id: string; n: number } | null>(null);
   const [highlightedArticleId, setHighlightedArticleId] = useState<string | null>(null);
   const [quickDefineArticleId, setQuickDefineArticleId] = useState<string | null>(null);
   const [quickName, setQuickName] = useState('');
@@ -85,23 +78,6 @@ export function StructuredEditor({
   const [rolePanelArticleId, setRolePanelArticleId] = useState<string | null>(null);
   /** 編集フォームを開いている条(それ以外は整形表示)。 */
   const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
-
-  const [wholeEditor, setWholeEditor] = useState(() => {
-    try {
-      // 既定は全文エディタ。従来のカードを自分で選んだ端末('0')だけカード表示
-      return localStorage.getItem('reguladraft.wholeEditor') !== '0';
-    } catch {
-      return true;
-    }
-  });
-  const chooseWhole = (v: boolean) => {
-    setWholeEditor(v);
-    try {
-      localStorage.setItem('reguladraft.wholeEditor', v ? '1' : '0');
-    } catch {
-      /* 記憶できなくても動作には影響しない */
-    }
-  };
 
   const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
   const { clbItems, preventionAudit } = audits;
@@ -149,6 +125,8 @@ export function StructuredEditor({
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
+    // 本則は全文エディタの該当条へ移る(附則の条は上の scrollIntoView)
+    setJumpRequest((r) => ({ id: targetId, n: (r?.n ?? 0) + 1 }));
     setHighlightedArticleId(targetId);
     window.setTimeout(() => {
       setHighlightedArticleId((prev) => (prev === targetId ? null : prev));
@@ -171,19 +149,12 @@ export function StructuredEditor({
 
   const updateArticleById = (articleId: string, updater: (a: ArticleNode) => ArticleNode) =>
     onChangeDoc((prev) => updateArticleInDoc(prev, articleId, updater));
-  const updateContainerById = (
-    containerId: string,
-    updater: (c: ContainerNode) => ContainerNode
-  ) => onChangeDoc((prev) => updateContainerInDoc(prev, containerId, updater));
   const insertArticleAfter = (targetId: string, asBranch: boolean) =>
     onChangeDoc((prev) => insertArticleAfterInDoc(prev, targetId, asBranch));
   const moveProvisionNode = (nodeId: string, direction: -1 | 1) =>
     onChangeDoc((prev) => moveProvisionInDoc(prev, nodeId, direction));
   const deleteProvisionNode = (nodeId: string) =>
     onChangeDoc((prev) => deleteProvisionInDoc(prev, nodeId));
-  const appendInsideContainer = (containerId: string, kind: 'article' | ContainerLevel) =>
-    onChangeDoc((prev) => appendInsideContainerInDoc(prev, containerId, kind));
-
   const articleCardCtx: ArticleCardContext = {
     doc, allDocs, numbers, selectedId, highlightedArticleId, clbItems, preventionAudit,
     resolvedDefinitions, nodeRefs, onChangeDoc, onOpenCitationLink, onSelectDocument,
@@ -196,134 +167,6 @@ export function StructuredEditor({
     <ArticleCard key={article.id} article={article} allowSiblingOps={allowSiblingOps} ctx={articleCardCtx} />
   );
 
-
-  const renderProvisionTree = (nodes: ProvisionNode[], depth = 0) =>
-    nodes.map((node) => {
-      if (node.kind === 'article') {
-        return renderArticleCard(node, true);
-      }
-
-      const info = numbers.get(node.id);
-      const isSelected = selectedId === node.id;
-
-      return (
-        <div
-          key={node.id}
-          ref={(el) => {
-            nodeRefs.current[node.id] = el;
-          }}
-          className="space-y-3"
-        >
-          <div
-            className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-card border ${
-              isSelected
-                ? 'border-primary bg-primary/5'
-                : 'border-border bg-surface'
-            }`}
-          >
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <select
-                aria-label="見出し区分"
-                value={node.level}
-                onChange={(e) =>
-                  updateContainerById(node.id, (c) => ({
-                    ...c,
-                    level: e.target.value as ContainerLevel,
-                  }))
-                }
-                className="min-h-8 rounded-control border border-border bg-surface px-2 py-1 text-xs font-medium text-foreground"
-              >
-                {Object.entries(CONTAINER_LEVEL_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v.ja}
-                  </option>
-                ))}
-              </select>
-              <span className="text-sm font-semibold text-primary tabular-nums">
-                {info?.displayLabel ?? ''}
-              </span>
-              <input
-                type="text"
-                aria-label="区分タイトル"
-                value={node.title}
-                onChange={(e) =>
-                  updateContainerById(node.id, (c) => ({ ...c, title: e.target.value }))
-                }
-                placeholder="章・節の名称（例: 総則）"
-                className="min-h-8 w-48 sm:w-64 rounded-control border border-border bg-surface px-2.5 py-1 text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-              />
-              <label className="inline-flex items-center gap-1 text-xs text-muted cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(node.isBranch)}
-                  onChange={(e) =>
-                    updateContainerById(node.id, (c) => ({
-                      ...c,
-                      isBranch: e.target.checked,
-                    }))
-                  }
-                />
-                <span>枝番</span>
-              </label>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                size="sm"
-                tone="quiet"
-                onClick={() => appendInsideContainer(node.id, 'article')}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                この中に条を追加
-              </Button>
-              {node.level === 'chapter' && (
-                <Button
-                  size="sm"
-                  tone="quiet"
-                  onClick={() => appendInsideContainer(node.id, 'section')}
-                >
-                  + 節
-                </Button>
-              )}
-              <Button
-                size="sm"
-                tone="ghost"
-                aria-label="区分を上へ移動"
-                onClick={() => moveProvisionNode(node.id, -1)}
-              >
-                <ArrowUp className="w-3.5 h-3.5" />
-              </Button>
-              <Button
-                size="sm"
-                tone="ghost"
-                aria-label="区分を下へ移動"
-                onClick={() => moveProvisionNode(node.id, 1)}
-              >
-                <ArrowDown className="w-3.5 h-3.5" />
-              </Button>
-              <Button
-                size="sm"
-                tone="ghost"
-                aria-label="区分を削除"
-                onClick={() => deleteProvisionNode(node.id)}
-              >
-                <Trash2 className="w-3.5 h-3.5 text-accent" />
-              </Button>
-            </div>
-          </div>
-
-          <div className="pl-3 sm:pl-5 border-l border-border space-y-3">
-            {node.children.length === 0 ? (
-              <p className="text-xs text-muted py-2">
-                この区分には条文がありません。「この中に条を追加」から作成できます。
-              </p>
-            ) : (
-              renderProvisionTree(node.children, depth + 1)
-            )}
-          </div>
-        </div>
-      );
-    });
 
   return (
     <main className="flex-1 min-w-0 overflow-y-auto bg-background p-4 sm:p-5 space-y-5">
@@ -341,24 +184,12 @@ export function StructuredEditor({
 
       {/* Main Provisions */}
       <section aria-label="本則エディタ" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-foreground">本則</h2>
-          <div role="group" aria-label="本則の表示方式" className="inline-flex rounded-control border border-border overflow-hidden text-xs">
-            <button type="button" aria-pressed={!wholeEditor} onClick={() => chooseWhole(false)} className={`px-2 py-1 cursor-pointer ${!wholeEditor ? 'bg-primary text-white' : 'bg-surface text-foreground'}`}>
-              条ごとのカード(従来)
-            </button>
-            <button type="button" aria-pressed={wholeEditor} onClick={() => chooseWhole(true)} className={`px-2 py-1 cursor-pointer ${wholeEditor ? 'bg-primary text-white' : 'bg-surface text-foreground'}`}>
-              全文エディタ(試験)
-            </button>
-          </div>
         </div>
-        {wholeEditor ? (
-          <Suspense fallback={<p className="text-sm text-muted">エディタを読み込み中…</p>}>
-            <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} issues={issuesByArticle} issueTargets={issueTargets} allDocs={allDocs} audits={audits} definitions={resolvedDefinitions} onSelectTerm={setActivePopupTermId} onOpenCitationLink={onOpenCitationLink} onSelectDocument={onSelectDocument} />
-          </Suspense>
-        ) : (
-          renderProvisionTree(doc.provisions)
-        )}
+        <Suspense fallback={<p className="text-sm text-muted">エディタを読み込み中…</p>}>
+          <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} jumpRequest={jumpRequest} issues={issuesByArticle} issueTargets={issueTargets} allDocs={allDocs} audits={audits} definitions={resolvedDefinitions} onSelectTerm={setActivePopupTermId} onOpenCitationLink={onOpenCitationLink} onSelectDocument={onSelectDocument} />
+        </Suspense>
       </section>
 
       {/* Supplementary Provisions */}
