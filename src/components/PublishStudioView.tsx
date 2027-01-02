@@ -44,6 +44,8 @@ interface PublishStudioViewProps {
   onCreateSnapshot: (name: string, note?: string) => void;
   onRestoreRevision: (revision: DocumentRevision) => void;
   onExportJson: () => void;
+  /** 対応ブラウザのみ: 保存先を指定して保存(reuse=true で前回の保存先へ上書き) */
+  onSaveJsonToFile?: (reuse: boolean) => Promise<string | null>;
   onExportSuiteBackup?: () => void;
   onStatus: (msg: string) => void;
 }
@@ -150,6 +152,7 @@ export function PublishStudioView({
   onCreateSnapshot,
   onRestoreRevision,
   onExportJson,
+  onSaveJsonToFile,
   onExportSuiteBackup,
   onStatus,
 }: PublishStudioViewProps) {
@@ -157,6 +160,8 @@ export function PublishStudioView({
     doc.status === 'under_revision' || (doc.revisions?.length ?? 0) > 0 ? 'diff' : 'preview'
   );
   const [aknVersion, setAknVersion] = useState<AkomaNtosoVersion>('3.1');
+  const [savedName, setSavedName] = useState<string | null>(null);
+  useEffect(() => setSavedName(null), [doc.id]);
   const [includeAnnotations, setIncludeAnnotations] = useState(false);
 
   useEffect(() => {
@@ -338,6 +343,19 @@ export function PublishStudioView({
                 <Download className="w-3.5 h-3.5" />
                 JSONバックアップ保存
               </Button>
+              {onSaveJsonToFile && (
+                <>
+                  <Button size="sm" tone="quiet" onClick={async () => { const n = await onSaveJsonToFile(false); if (n) setSavedName(n); }}>
+                    <Download className="w-3.5 h-3.5" />
+                    保存先を指定して保存
+                  </Button>
+                  {savedName && (
+                    <Button size="sm" tone="quiet" onClick={() => void onSaveJsonToFile(true)}>
+                      「{savedName}」へ上書き保存
+                    </Button>
+                  )}
+                </>
+              )}
               {onExportSuiteBackup && (
                 <Button size="sm" tone="quiet" onClick={onExportSuiteBackup}>
                   <Download className="w-3.5 h-3.5" />

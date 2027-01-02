@@ -206,6 +206,20 @@ export function useDocumentStore(initialState: InitialLoadResult) {
     announce(`新版スナップショット「${name}」を履歴に記録しました。`);
   };
 
+  /** 保存済みの版を本人の操作で削除する(自動では消さない)。承認記録が指す版は消せない。 */
+  const handleDeleteRevision = (revisionId: string) => {
+    if ((activeDoc.approvals ?? []).some((a) => a.revisionId === revisionId)) {
+      announce('承認記録が指している版は削除できません。');
+      return;
+    }
+    updateActiveDoc((prev) => ({
+      ...prev,
+      revisions: (prev.revisions || []).filter((r) => r.id !== revisionId),
+      updatedAt: new Date().toISOString(),
+    }));
+    announce('版を削除しました。');
+  };
+
   const handleRestoreRevision = (revision: DocumentRevision) => {
     const res = migrateDocument(revision.snapshot);
     if (!res.ok) {
@@ -294,6 +308,7 @@ export function useDocumentStore(initialState: InitialLoadResult) {
     handleDeleteCitation,
     handleCreateSnapshot,
     handleRestoreRevision,
+    handleDeleteRevision,
     handleStartRevision,
     handleFinalizeRevision,
   };

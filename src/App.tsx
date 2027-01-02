@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CitationLinkDialog } from './components/CitationLinkDialog';
 import { ClbKnowledgeDialog } from './components/ClbKnowledgeDialog';
 import { type AddDocumentMode, DocumentAddDialog } from './components/DocumentAddDialog';
+import { saveJsonToFile, supportsFileSave } from './utils/fileSave';
 import { RevisionDiffDialog } from './components/RevisionDiffDialog';
 import { HelpSyntaxDialog } from './components/HelpSyntaxDialog';
 import { OutlineTree } from './components/OutlineTree';
@@ -87,6 +88,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
     handleDeleteCitation,
     handleCreateSnapshot,
     handleRestoreRevision,
+    handleDeleteRevision,
     handleStartRevision,
     handleFinalizeRevision,
   } = useDocumentStore(initialState);
@@ -162,6 +164,20 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
     a.click();
     URL.revokeObjectURL(url);
     announce('作業データをJSONとしてローカル保存しました。');
+  };
+
+  /** 任意: 保存先を指定して書き込む(対応ブラウザのみ)。同じ保存先への上書きもできる。 */
+  const handleSaveJsonToFile = async (reuse: boolean): Promise<string | null> => {
+    const migrated = migrateDocument(activeDoc);
+    const payloadDoc = migrated.ok ? migrated.doc : activeDoc;
+    try {
+      const name = await saveJsonToFile(activeDoc.id, `${activeDoc.meta.title || 'reguladraft-document'}.json`, JSON.stringify(payloadDoc, null, 2), reuse);
+      if (name) announce(`「${name}」に保存しました。`);
+      return name;
+    } catch {
+      announce('ファイルへの保存に失敗しました。「JSONバックアップ保存」(ダウンロード)をお使いください。');
+      return null;
+    }
   };
 
   const handleExportSuiteBackup = () => {
@@ -722,6 +738,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
           onCreateSnapshot={handleCreateSnapshot}
           onRestoreRevision={handleRestoreRevision}
           onExportJson={handleExportJson}
+          onSaveJsonToFile={supportsFileSave() ? handleSaveJsonToFile : undefined}
           onExportSuiteBackup={handleExportSuiteBackup}
           onStatus={announce}
         />
@@ -789,6 +806,7 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
         currentDoc={activeDoc}
         onRestoreRevision={handleRestoreRevision}
         onCreateSnapshot={handleCreateSnapshot}
+        onDeleteRevision={handleDeleteRevision}
       />
 
       <HelpSyntaxDialog open={helpOpen} onClose={() => setHelpOpen(false)} />

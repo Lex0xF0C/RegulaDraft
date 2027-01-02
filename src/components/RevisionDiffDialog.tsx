@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { DocumentRevision, LegalDocument } from '../types/legal';
 import { RevisionDiffWorkspace } from './RevisionDiffWorkspace';
 import { Button } from './ui';
+import { RevisionStoragePanel } from './RevisionStoragePanel';
 
 interface RevisionDiffDialogProps {
   open: boolean;
@@ -10,6 +11,7 @@ interface RevisionDiffDialogProps {
   currentDoc: LegalDocument;
   onRestoreRevision: (revision: DocumentRevision) => void;
   onCreateSnapshot: (name: string, note?: string) => void;
+  onDeleteRevision: (revisionId: string) => void;
 }
 
 export function RevisionDiffDialog({
@@ -18,6 +20,7 @@ export function RevisionDiffDialog({
   currentDoc,
   onRestoreRevision,
   onCreateSnapshot,
+  onDeleteRevision,
 }: RevisionDiffDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -64,6 +67,7 @@ export function RevisionDiffDialog({
 
       <div className="p-4 sm:p-5 max-h-[82vh] overflow-y-auto">
         {/* 閉じている間は差分計算をしない(入力のたびに全条の差分が走るのを避ける) */}
+        {open && <RevisionStoragePanel doc={currentDoc} onDelete={onDeleteRevision} />}
         {open && (
           <RevisionDiffWorkspace
             currentDoc={currentDoc}
