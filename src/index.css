@@ -70,3 +70,10 @@ html {
 .pm-doc .pm-issue-block { background: #fef2f2; }
 .pm-doc .pm-term { border-bottom: 1px dotted #1d4ed8; }
 .pm-doc .pm-term-site { border-bottom: 2px solid #1d4ed8; }
+
+/* 本文上の変更マーク(基準版との差。表示専用) */
+.pm-doc .pm-chg-add { background: #dcfce7; box-shadow: -3px 0 0 #16a34a; }
+.pm-doc .pm-chg-art-add { box-shadow: -3px 0 0 #16a34a; }
+.pm-doc .pm-chg-ins { background: #dcfce7; text-decoration: underline; text-decoration-color: #16a34a; text-underline-offset: 3px; }
+.pm-doc .pm-chg-del { color: #b91c1c; text-decoration: line-through; font-size: 0.85em; margin-left: 0.4em; user-select: none; }
+.pm-doc .pm-chg-removed { color: #b91c1c; font-size: 0.8em; padding: 2px 0; user-select: none; }

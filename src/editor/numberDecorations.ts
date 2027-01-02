@@ -1,3 +1,5 @@
+import type { ChangeMap } from './changeMarks';
+import { computeTextDiffChunks } from '../utils/diffComparator';
 import type { Node as PmNode } from 'prosemirror-model';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import type { ComputedNumberInfo, ItemNode, StyleConfig } from '../types/legal';
@@ -97,7 +99,9 @@ export function buildDocDecorations(
   /** 項・号のID → 指摘(本文中の該当箇所があれば text)。文字単位の印に使う */
   targets?: Map<string, IssueTarget[]>,
   /** 定義済みの用語(本文中の該当箇所に下線を付ける) */
-  terms?: ResolvedTermDefinition[]
+  terms?: ResolvedTermDefinition[],
+  /** 基準版との差(表示専用の変更マーク) */
+  changes?: ChangeMap
 ): DecorationSet {
   const decos: Decoration[] = [];
   const walk = (parent: PmNode, start: number) => {
@@ -128,6 +132,53 @@ export function buildDocDecorations(
             }
             return true;
           });
+        }
+        if (changes) {
+          if (changes.addedArticles.has(n.attrs.id)) {
+            decos.push(Decoration.node(pos, pos + n.nodeSize, { class: 'pm-chg-art-add', title: '基準版に無い条(新規)' }));
+          }
+          const removed = changes.removedCount.get(n.attrs.id);
+          if (removed) {
+            decos.push(Decoration.widget(pos + 1, () => {
+              const el = document.createElement('div');
+              el.className = 'pm-chg-removed';
+              el.contentEditable = 'false';
+              el.textContent = `基準版にあった項・号が ${removed}件 削除されています`;
+              return el;
+            }, { side: -1, key: `rm-${n.attrs.id}-${removed}` }));
+          }
+          if (changes.nodes.size > 0) {
+            n.descendants((c, rel) => {
+              if (c.type.name !== 'paragraph' && c.type.name !== 'item') return true;
+              const ch = changes.nodes.get(c.attrs.id);
+              if (!ch) return true;
+              const textNode = c.child(0);
+              const blockStart = pos + 1 + rel + 1;
+              const textStart = blockStart + 1;
+              if (ch.kind === 'added') {
+                decos.push(Decoration.node(blockStart, blockStart + textNode.nodeSize, { class: 'pm-chg-add', title: '基準版に無い項・号(新規)' }));
+              } else {
+                const after = textNode.textContent;
+                const { afterChunks, beforeChunks } = computeTextDiffChunks(ch.before ?? '', after);
+                let off = 0;
+                for (const k of afterChunks) {
+                  if (k.type === 'insert') decos.push(Decoration.inline(textStart + off, textStart + off + k.text.length, { class: 'pm-chg-ins' }));
+                  off += k.text.length;
+                }
+                const dels = beforeChunks.filter((k) => k.type === 'delete').map((k) => k.text);
+                if (dels.length > 0) {
+                  decos.push(Decoration.widget(textStart + after.length, () => {
+                    const el = document.createElement('span');
+                    el.className = 'pm-chg-del';
+                    el.contentEditable = 'false';
+                    el.textContent = `〔削除: ${dels.join(' … ')}〕`;
+                    return el;
+                  }, { side: 1, key: `del-${c.attrs.id}-${dels.join('')}` }));
+                }
+              }
+              return true;
+            });
+          }
         }
         if (terms && terms.length > 0) {
           for (const t of termSpecs(n, terms)) {

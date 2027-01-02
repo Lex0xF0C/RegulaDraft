@@ -7,6 +7,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { revisionMark } from '../utils/revisions';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 const ProseDocumentEditor = lazy(() => import('../editor/ProseDocumentEditor'));
@@ -61,6 +62,8 @@ export function StructuredEditor({
   onFinalizeRevision,
   onOpenRevisionDiff,
 }: StructuredEditorProps) {
+  const [baselineRevId, setBaselineRevId] = useState('');
+  useEffect(() => setBaselineRevId(''), [doc.id]);
   const [activePopupTermId, setActivePopupTermId] = useState<string | null>(null);
   const [jumpRequest, setJumpRequest] = useState<{ id: string; n: number } | null>(null);
   const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -122,6 +125,11 @@ export function StructuredEditor({
   }, [selectedId]);
 
 
+  const baselineDoc = useMemo(
+    () => (baselineRevId ? (doc.revisions ?? []).find((r) => r.id === baselineRevId)?.snapshot ?? null : null),
+    [baselineRevId, doc.revisions]
+  );
+
   return (
     <main className="flex-1 min-w-0 overflow-y-auto bg-background p-4 sm:p-5 space-y-5">
       <DocumentMetaPanel
@@ -140,9 +148,24 @@ export function StructuredEditor({
       <section aria-label="本則エディタ" className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-foreground">本則</h2>
+          {(doc.revisions?.length ?? 0) > 0 && (
+            <label className="flex items-center gap-1 text-xs text-muted">
+              変更箇所を表示(基準の版)
+              <select
+                value={baselineRevId}
+                onChange={(e) => setBaselineRevId(e.target.value)}
+                className="rounded-control border border-border bg-background px-1 py-0.5 text-xs text-foreground"
+              >
+                <option value="">表示しない</option>
+                {(doc.revisions ?? []).map((r) => (
+                  <option key={r.id} value={r.id}>{revisionMark(r)} {r.revisionName}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         <Suspense fallback={<p className="text-sm text-muted">エディタを読み込み中…</p>}>
-          <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} jumpRequest={jumpRequest} issues={issuesByArticle} issueTargets={issueTargets} allDocs={allDocs} audits={audits} definitions={resolvedDefinitions} onSelectTerm={setActivePopupTermId} onOpenCitationLink={onOpenCitationLink} onSelectDocument={onSelectDocument} />
+          <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} jumpRequest={jumpRequest} issues={issuesByArticle} issueTargets={issueTargets} baseline={baselineDoc} allDocs={allDocs} audits={audits} definitions={resolvedDefinitions} onSelectTerm={setActivePopupTermId} onOpenCitationLink={onOpenCitationLink} onSelectDocument={onSelectDocument} />
         </Suspense>
       </section>
 
