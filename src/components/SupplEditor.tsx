@@ -22,6 +22,7 @@ interface Props {
   jumpRequest?: { id: string; n: number } | null;
   allDocs: LegalDocument[];
   audits: Pick<DocumentAudits, 'clbItems' | 'preventionAudit'>;
+  baseline?: LegalDocument | null;
   issues?: Map<string, string[]>;
   issueTargets?: Map<string, IssueTarget[]>;
   definitions?: ResolvedTermDefinition[];
@@ -30,7 +31,7 @@ interface Props {
   onSelectDocument?: (docId: string, articleId?: string) => void;
 }
 
-export function SupplEditor({ doc, suppl, numbers, onChangeDoc, allDocs, ...rest }: Props) {
+export function SupplEditor({ doc, suppl, numbers, onChangeDoc, allDocs, baseline, ...rest }: Props) {
   const leadId = supplLeadId(suppl.id);
   const lead = useMemo<ArticleNode | null>(
     () => (suppl.paragraphs.length > 0 ? { kind: 'article', id: leadId, caption: '', paragraphs: suppl.paragraphs } : null),
@@ -39,6 +40,13 @@ export function SupplEditor({ doc, suppl, numbers, onChangeDoc, allDocs, ...rest
   const provisions = useMemo(() => supplToProvisions(suppl, lead), [suppl, lead]);
   // エディタが見る文書: この附則だけを本則として持つ(ほかの項目は本物の文書と同じ)
   const virtual = useMemo<LegalDocument>(() => ({ ...doc, provisions, supplProvisions: [] }), [doc, provisions]);
+  // 基準版の同じ附則ブロック(無ければ全て新規扱い)
+  const virtualBaseline = useMemo<LegalDocument | null>(() => {
+    if (!baseline) return null;
+    const bs = baseline.supplProvisions.find((x) => x.id === suppl.id);
+    const bl: ArticleNode | null = bs && bs.paragraphs.length > 0 ? { kind: 'article', id: leadId, caption: '', paragraphs: bs.paragraphs } : null;
+    return { ...baseline, provisions: bs ? supplToProvisions(bs, bl) : [], supplProvisions: [] };
+  }, [baseline, suppl.id, leadId]);
   // 附則の条番号は本物の文書の採番を使い、リードは番号を出さない
   const vnumbers = useMemo(() => {
     const m = new Map(numbers);
@@ -60,7 +68,7 @@ export function SupplEditor({ doc, suppl, numbers, onChangeDoc, allDocs, ...rest
   if (provisions.length === 0) return <p className="text-xs text-muted">項がありません。上の「+ 項追加」から作成できます。</p>;
   return (
     <Suspense fallback={<p className="text-sm text-muted">エディタを読み込み中…</p>}>
-      <ProseDocumentEditor doc={virtual} numbers={vnumbers} onChangeDoc={onChange} allDocs={allDocs} sections={false} {...rest} />
+      <ProseDocumentEditor doc={virtual} numbers={vnumbers} onChangeDoc={onChange} allDocs={allDocs} sections={false} baseline={virtualBaseline} {...rest} />
     </Suspense>
   );
 }

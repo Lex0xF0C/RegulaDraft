@@ -77,3 +77,5 @@ html {
 .pm-doc .pm-chg-ins { background: #dcfce7; text-decoration: underline; text-decoration-color: #16a34a; text-underline-offset: 3px; }
 .pm-doc .pm-chg-del { color: #b91c1c; text-decoration: line-through; font-size: 0.85em; margin-left: 0.4em; user-select: none; }
 .pm-doc .pm-chg-removed { color: #b91c1c; font-size: 0.8em; padding: 2px 0; user-select: none; }
+.pm-doc .pm-chg-cap { background: #fef9c3; }
+.pm-doc .pm-chg-moved { box-shadow: -3px 0 0 #2563eb; }

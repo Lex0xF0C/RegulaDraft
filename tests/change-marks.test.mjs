@@ -34,4 +34,29 @@ describe('本文上の変更マーク(表示専用)', () => {
     assert.equal(m.removedCount.get(a2.id), 1, removedId);
     assert.equal(m.total, 3);
   });
+
+  it('見出し・区分名の変更と、条・項の並べ替えを検出する', () => {
+    const base = seeds.createSeedDocuments()[0];
+    const cur = structuredClone(base);
+    const cont = cur.provisions.find((n) => n.kind === 'container');
+    cont.title += '改';
+    const list = cont.children.filter((n) => n.kind === 'article');
+    const a0 = list[0];
+    a0.caption += '改';
+    // 先頭の条を区分内の末尾へ移す
+    cont.children = [...cont.children.slice(1), cont.children[0]];
+    const m = cm.buildChangeMap(base, cur);
+    assert.equal(m.containers.get(cont.id).kind, 'modified');
+    assert.ok(m.captions.has(a0.id));
+    assert.ok(m.moved.has(a0.id));
+    assert.equal([...m.moved].length, 1);
+    // 項の入れ替え
+    const cur2 = structuredClone(base);
+    const art = arts(cur2).find((a) => a.paragraphs.length >= 2);
+    if (art) {
+      art.paragraphs.reverse();
+      const m2 = cm.buildChangeMap(base, cur2);
+      assert.ok(m2.moved.size >= 1);
+    }
+  });
 });

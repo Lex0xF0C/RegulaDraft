@@ -267,7 +267,7 @@ export function StructuredEditor({
               </div>
             </div>
 
-            <SupplEditor
+            <SupplEditor baseline={baselineDoc}
               doc={doc}
               suppl={suppl}
               numbers={numbers}

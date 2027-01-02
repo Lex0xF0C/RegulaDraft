@@ -137,6 +137,14 @@ export function buildDocDecorations(
           if (changes.addedArticles.has(n.attrs.id)) {
             decos.push(Decoration.node(pos, pos + n.nodeSize, { class: 'pm-chg-art-add', title: '基準版に無い条(新規)' }));
           }
+          if (changes.moved.has(n.attrs.id)) {
+            decos.push(Decoration.node(pos, pos + n.nodeSize, { class: 'pm-chg-moved', title: '基準版から位置が移動した条' }));
+          }
+          const capBefore = changes.captions.get(n.attrs.id);
+          if (capBefore !== undefined) {
+            const cap = n.child(0);
+            decos.push(Decoration.node(pos + 1, pos + 1 + cap.nodeSize, { class: 'pm-chg-cap', title: `変更前の見出し: ${capBefore || '(なし)'}` }));
+          }
           const removed = changes.removedCount.get(n.attrs.id);
           if (removed) {
             decos.push(Decoration.widget(pos + 1, () => {
@@ -147,9 +155,12 @@ export function buildDocDecorations(
               return el;
             }, { side: -1, key: `rm-${n.attrs.id}-${removed}` }));
           }
-          if (changes.nodes.size > 0) {
+          if (changes.nodes.size > 0 || changes.moved.size > 0) {
             n.descendants((c, rel) => {
               if (c.type.name !== 'paragraph' && c.type.name !== 'item') return true;
+              if (changes.moved.has(c.attrs.id)) {
+                decos.push(Decoration.node(pos + 1 + rel, pos + 1 + rel + c.nodeSize, { class: 'pm-chg-moved', title: '基準版から位置が移動した項・号' }));
+              }
               const ch = changes.nodes.get(c.attrs.id);
               if (!ch) return true;
               const textNode = c.child(0);
@@ -190,6 +201,13 @@ export function buildDocDecorations(
         }
       } else if (n.type.name.startsWith('container_') && n.type.name !== 'container_title') {
         const title = n.child(0);
+        const cc = changes?.containers.get(n.attrs.id);
+        if (cc) {
+          decos.push(Decoration.node(pos + 1, pos + 1 + title.nodeSize, { class: cc.kind === 'added' ? 'pm-chg-add' : 'pm-chg-cap', title: cc.kind === 'added' ? '基準版に無い区分(新規)' : `変更前の名称: ${cc.before || '(なし)'}` }));
+        }
+        if (changes?.moved.has(n.attrs.id)) {
+          decos.push(Decoration.node(pos, pos + n.nodeSize, { class: 'pm-chg-moved', title: '基準版から位置が移動した区分' }));
+        }
         decos.push(Decoration.node(pos + 1, pos + 1 + title.nodeSize, { 'data-num': numbers.get(n.attrs.id)?.displayLabel ?? '' }));
         walk(n, pos + 1);
       }
