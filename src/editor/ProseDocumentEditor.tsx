@@ -5,11 +5,11 @@ import { keymap } from 'prosemirror-keymap';
 import type { Node as PmNode } from 'prosemirror-model';
 import { EditorState, Plugin, TextSelection, type Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
-import type { ArticleNode, ArticleSemanticRole, ComputedNumberInfo, ContainerLevel, LegalDocument, ProvisionNode } from '../types/legal';
+import type { ArticleNode, ArticleSemanticRole, ComputedNumberInfo, ContainerLevel, ContainerNode, ItemNode, LegalDocument, ProvisionNode } from '../types/legal';
 import { CONTAINER_LEVEL_LABELS, flattenArticles } from '../utils/numbering';
 import { updateArticleInDoc, updateContainerInDoc } from '../utils/provisionOps';
 import { articleToPm, pmToArticle, provisionsToPmDoc } from './convert';
-import { deleteArticle, deleteContainer, insertArticleAfter, insertContainerAfter, mergeWithNext, moveArticle, moveContainer, setContainerLevel, splitArticleAt, type StructOpResult } from './articleOps';
+import { appendInsideContainer, deleteArticle, deleteContainer, insertArticleAfter, insertContainerAfter, mergeWithNext, moveArticle, moveContainer, setContainerLevel, splitArticleAt, type StructOpResult } from './articleOps';
 import { buildDocDecorations, type IssueTarget } from './numberDecorations';
 import { WholeEditorPanel } from '../components/WholeEditorPanel';
 import type { DocumentAudits } from '../utils/articleIssues';
@@ -173,6 +173,17 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       const c = v && currentArticle(v);
       if (!c) return setMessage('条の中にカーソルを置いてください');
       runStruct((p) => insertArticleAfter(p, c.id), '直後に新しい条を追加しました', '追加できません');
+    },
+    addBranch: () => {
+      const v = viewRef.current;
+      const c = v && currentArticle(v);
+      if (!c) return setMessage('条の中にカーソルを置いてください');
+      runStruct((p) => insertArticleAfter(p, c.id, String(live.current.doc.style.branchStartFrom)), '直後に枝番の条(特則)を追加しました', '追加できません');
+    },
+    appendIn: (kind: 'article' | 'container') => {
+      if (!cursor.containerId) return setMessage('区分(章など)の中にカーソルを置いてください');
+      const id = cursor.containerId;
+      runStruct((p) => appendInsideContainer(p, id, kind), kind === 'article' ? '区分の末尾に条を追加しました' : '区分の中に下位の区分を追加しました', kind === 'article' ? '追加できません' : 'これより下位の区分は作れません');
     },
     remove: () => {
       const v = viewRef.current;
@@ -475,6 +486,44 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
   }, [doc.style, issues, issueTargets, definitions]);
 
   const currentArt = useMemo(() => (cursor.articleId ? flattenArticles(doc.provisions).find((a) => a.id === cursor.articleId) ?? null : null), [cursor.articleId, doc.provisions]);
+  const currentContainer = useMemo(() => {
+    if (!cursor.containerId) return null;
+    const find = (ns: ProvisionNode[]): ContainerNode | null => {
+      for (const n of ns) {
+        if (n.kind !== 'container') continue;
+        if (n.id === cursor.containerId) return n;
+        const r = find(n.children);
+        if (r) return r;
+      }
+      return null;
+    };
+    return find(doc.provisions);
+  }, [cursor.containerId, doc.provisions]);
+  const currentItem = useMemo(() => {
+    if (!currentArt || !cursor.elementId) return null;
+    const find = (items: ItemNode[]): ItemNode | null => {
+      for (const it of items) {
+        if (it.id === cursor.elementId) return it;
+        const r = find(it.children);
+        if (r) return r;
+      }
+      return null;
+    };
+    for (const p of currentArt.paragraphs) {
+      const r = find(p.items);
+      if (r) return r;
+    }
+    return null;
+  }, [currentArt, cursor.elementId]);
+  /** 号のフラグ(枝番・削除扱い)を、エディタの属性として書き換える(1つの変更として元に戻せる) */
+  const patchItem = (patch: { isBranch?: boolean; manualBranch?: string | null; isDeleted?: boolean }) => {
+    const view = viewRef.current;
+    if (!view || !currentArt || !currentItem) return;
+    const pos = findByIdPos(view.state.doc, currentItem.id, ['paragraph', 'item']);
+    if (pos === null) return;
+    const node = view.state.doc.nodeAt(pos)!;
+    view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...patch }).setMeta('articleEdit', currentArt.id));
+  };
   const patchArticle = (patch: Partial<ArticleNode>) => {
     if (!currentArt) return;
     live.current.onChangeDoc((prev) => updateArticleInDoc(prev, currentArt.id, (a) => ({ ...a, ...patch })));
@@ -489,6 +538,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
         <button type="button" onClick={() => act.move(1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">条を下へ(Alt+↓)</button>
         <button type="button" onClick={() => act.moveSection(-1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分(章など)を上へ</button>
         <button type="button" onClick={() => act.moveSection(1)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分を下へ</button>
+        <button type="button" onClick={act.addBranch} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この条の直後に枝番の条を挿入</button>
         <button type="button" onClick={act.add} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この条の後ろに条を追加</button>
         {confirmDelete ? (
           <span className="inline-flex items-center gap-1">
@@ -516,6 +566,14 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
             <option key={l} value={l}>{CONTAINER_LEVEL_LABELS[l].ja}</option>
           ))}
         </select>
+        <button type="button" disabled={!cursor.containerId} onClick={() => act.appendIn('article')} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer disabled:opacity-50">この区分の中に条を追加</button>
+        <button type="button" disabled={!cursor.containerId} onClick={() => act.appendIn('container')} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer disabled:opacity-50">この区分の中に下位の区分を追加</button>
+        {currentContainer && (
+          <label className="inline-flex items-center gap-1 cursor-pointer">
+            <input type="checkbox" checked={Boolean(currentContainer.isBranch)} onChange={(e) => live.current.onChangeDoc((prev) => updateContainerInDoc(prev, currentContainer.id, (c) => ({ ...c, isBranch: e.target.checked, manualBranch: e.target.checked ? c.manualBranch || String(prev.style.branchStartFrom) : c.manualBranch })))} />
+            区分の枝番
+          </label>
+        )}
         <button type="button" onClick={act.addSection} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分を追加</button>
         {confirmDeleteSection ? (
           <span className="inline-flex items-center gap-1">
@@ -549,6 +607,19 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
               <option value="delegation">委任条項</option>
               <option value="penalty">罰則・制裁</option>
             </select>
+          </label>
+        </div>
+      )}
+      {currentItem && (
+        <div className="flex flex-wrap items-center gap-3 text-xs rounded-control border border-border bg-background px-2 py-1.5" role="group" aria-label="この号の設定">
+          <span className="font-medium">この号の設定:</span>
+          <label className="inline-flex items-center gap-1 cursor-pointer">
+            <input type="checkbox" checked={Boolean(currentItem.isBranch)} onChange={(e) => patchItem({ isBranch: e.target.checked, manualBranch: e.target.checked ? currentItem.manualBranch || String(doc.style.branchStartFrom) : null })} />
+            号の枝番
+          </label>
+          <label className="inline-flex items-center gap-1 cursor-pointer text-accent">
+            <input type="checkbox" checked={Boolean(currentItem.isDeleted)} onChange={(e) => patchItem({ isDeleted: e.target.checked })} />
+            削除
           </label>
         </div>
       )}

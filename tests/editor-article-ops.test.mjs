@@ -106,4 +106,17 @@ describe('条の分割・結合・移動', () => {
       assert.equal(new Set(ids).size, ids.length, doc.meta.title);
     }
   });
+  it('枝番の条の挿入、区分の中への条・下位区分の追加', () => {
+    const b = ops.insertArticleAfter(tree(), 'a1', '2');
+    const nb = b.provisions[0].children[1];
+    assert.equal(nb.isBranch, true);
+    assert.equal(nb.manualBranch, '2');
+    const a = ops.appendInsideContainer(tree(), 'c2', 'article');
+    assert.equal(a.provisions[1].children.length, 2);
+    const s = ops.appendInsideContainer(tree(), 'c1', 'container');
+    assert.equal(s.provisions[0].children.at(-1).level, 'section');
+    const none = tree();
+    none[0].level = 'division';
+    assert.equal(ops.appendInsideContainer(none, 'c1', 'container'), null);
+  });
 });

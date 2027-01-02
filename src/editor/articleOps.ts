@@ -117,13 +117,16 @@ export function moveArticle(nodes: ProvisionNode[], articleId: string, dir: -1 |
 }
 
 /** 指定の条の直後に、空の新しい条を入れる */
-export function insertArticleAfter(nodes: ProvisionNode[], articleId: string): StructOpResult | null {
+export function insertArticleAfter(nodes: ProvisionNode[], articleId: string, branchStart?: string): StructOpResult | null {
   let focusId = '';
   const out = withList(nodes, articleId, (list, idx) => {
     if (list[idx].kind !== 'article') return null;
     const para = { id: makeId('para'), content: '', items: [] };
     focusId = para.id;
-    const created: ArticleNode = { kind: 'article', id: makeId('art'), caption: '', paragraphs: [para] };
+    // branchStart を渡すと、直後に枝番の条(第N条の2など。見出しは「特則」)を入れる
+    const created: ArticleNode = branchStart
+      ? { kind: 'article', id: makeId('art'), caption: '特則', isBranch: true, manualBranch: branchStart, paragraphs: [para] }
+      : { kind: 'article', id: makeId('art'), caption: '', paragraphs: [para] };
     const copy = list.slice();
     copy.splice(idx + 1, 0, created);
     return copy;
@@ -215,4 +218,33 @@ export function setContainerLevel(nodes: ProvisionNode[], containerId: string, l
     return copy;
   });
   return out && changed ? { provisions: out, focusId: containerId } : null;
+}
+
+const CHILD_LEVEL: Partial<Record<ContainerNode['level'], ContainerNode['level']>> = {
+  part: 'chapter',
+  chapter: 'section',
+  section: 'subsection',
+  subsection: 'division',
+};
+
+/** 区分の中の末尾に、空の条(kind='article')または一段下の区分(kind='container')を加える */
+export function appendInsideContainer(nodes: ProvisionNode[], containerId: string, kind: 'article' | 'container'): StructOpResult | null {
+  let focusId = '';
+  const out = withList(nodes, containerId, (list, idx) => {
+    const c = list[idx];
+    if (c.kind !== 'container') return null;
+    const para = { id: makeId('para'), content: '', items: [] };
+    const article: ArticleNode = { kind: 'article', id: makeId('art'), caption: '', paragraphs: [para] };
+    let child: ProvisionNode = article;
+    if (kind === 'container') {
+      const level = CHILD_LEVEL[c.level];
+      if (!level) return null;
+      child = { kind: 'container', id: makeId('ch'), level, title: '', children: [article] };
+    }
+    focusId = para.id;
+    const copy = list.slice();
+    copy[idx] = { ...c, children: [...c.children, child] };
+    return copy;
+  });
+  return out ? { provisions: out, focusId } : null;
 }
