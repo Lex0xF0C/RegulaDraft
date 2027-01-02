@@ -1,0 +1,76 @@
+import type { Node as PmNode } from 'prosemirror-model';
+import { Decoration, DecorationSet } from 'prosemirror-view';
+import type { ComputedNumberInfo, ItemNode, StyleConfig } from '../types/legal';
+import { computeItemNumbers, formatItemPrefix, formatNumberByStyle } from '../utils/numbering';
+
+/**
+ * 番号の表示(文書には入れない)。条ごとの結果は、条のノードが変わらず番号の元も同じなら使い回す
+ * (ProseMirror はノードを共有するので、1文字入力しても変わるのは編集中の1条だけ)。
+ */
+interface Spec { from: number; to: number; label: string }
+
+const cache = new WeakMap<PmNode, { key: string; specs: Spec[] }>();
+
+/** 条の先頭を 0 とした位置での、見出し・項・号の番号ラベル */
+function articleSpecs(article: PmNode, label: string, style: StyleConfig, styleKey: string): Spec[] {
+  const key = `${label}|${styleKey}`;
+  const hit = cache.get(article);
+  if (hit && hit.key === key) return hit.specs;
+  const specs: Spec[] = [{ from: 1, to: 1 + article.child(0).nodeSize, label }];
+  const walkItems = (parent: PmNode, parentStart: number, depth: number) => {
+    const items: ItemNode[] = [];
+    const starts: { node: PmNode; pos: number }[] = [];
+    let p = parentStart + parent.child(0).nodeSize;
+    parent.forEach((c, _o, i) => {
+      if (i === 0) return;
+      items.push({ id: c.attrs.id, content: '', children: [], isBranch: c.attrs.isBranch ?? undefined, manualBranch: c.attrs.manualBranch ?? undefined });
+      starts.push({ node: c, pos: p });
+      p += c.nodeSize;
+    });
+    const nums = computeItemNumbers(items, style.branchStartFrom);
+    starts.forEach((s, idx) => {
+      specs.push({ from: s.pos + 1, to: s.pos + 1 + s.node.child(0).nodeSize, label: formatItemPrefix(items[idx], idx, depth, style, nums.get(items[idx].id)) });
+      walkItems(s.node, s.pos + 1, depth + 1);
+    });
+  };
+  let pos = 1 + article.child(0).nodeSize;
+  let pIdx = 0;
+  article.forEach((c, _o, i) => {
+    if (i === 0) return;
+    pIdx += 1;
+    const showNum = !(pIdx === 1 && style.omitFirstParagraphNum);
+    specs.push({ from: pos + 1, to: pos + 1 + c.child(0).nodeSize, label: showNum ? formatNumberByStyle(pIdx, style.paragraphFormat) : '' });
+    walkItems(c, pos + 1, 0);
+    pos += c.nodeSize;
+  });
+  cache.set(article, { key, specs });
+  return specs;
+}
+
+/** 文書全体(区分の入れ子を含む)の番号デコレーション */
+export function buildDocDecorations(
+  doc: PmNode,
+  numbers: Map<string, ComputedNumberInfo>,
+  style: StyleConfig,
+  styleKey: string
+): DecorationSet {
+  const decos: Decoration[] = [];
+  const walk = (parent: PmNode, start: number) => {
+    let pos = start;
+    parent.forEach((n) => {
+      if (n.type.name === 'article') {
+        const label = numbers.get(n.attrs.id)?.displayLabel ?? '条';
+        for (const s of articleSpecs(n, label, style, styleKey)) {
+          decos.push(Decoration.node(pos + s.from, pos + s.to, { 'data-num': s.label }));
+        }
+      } else if (n.type.name.startsWith('container_') && n.type.name !== 'container_title') {
+        const title = n.child(0);
+        decos.push(Decoration.node(pos + 1, pos + 1 + title.nodeSize, { 'data-num': numbers.get(n.attrs.id)?.displayLabel ?? '' }));
+        walk(n, pos + 1);
+      }
+      pos += n.nodeSize;
+    });
+  };
+  walk(doc, 0);
+  return DecorationSet.create(doc, decos);
+}

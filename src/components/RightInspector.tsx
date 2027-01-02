@@ -15,7 +15,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import type {
   ArticleDisplayFormat,
   ArticleNode,
@@ -170,6 +171,91 @@ function buildPlainTextDocument(
   return lines.join('\n');
 }
 
+function renderPreviewItems(items: ItemNode[], depth: number, style: StyleConfig): ReactNode {
+    const branches = computeItemNumbers(items, style.branchStartFrom);
+    const levelCfg = style.itemLevels[Math.min(depth, 3)];
+    return (
+      <div className="space-y-1 mt-1">
+        {items.map((item, idx) => {
+          const prefix = formatItemPrefix(item, idx, depth, style, branches.get(item.id));
+          return (
+            <div key={item.id}>
+              <div
+                className="flex items-baseline gap-2 leading-relaxed"
+                style={{
+                  marginLeft: `${levelCfg.indentEm}em`,
+                  paddingLeft: `${levelCfg.hangingEm}em`,
+                  textIndent: `-${levelCfg.hangingEm}em`,
+                }}
+              >
+                <span className="font-medium shrink-0">{prefix}</span>
+                <span className={item.isDeleted ? 'text-muted' : ''}>
+                  {item.isDeleted ? '削除' : item.content}
+                </span>
+              </div>
+              {item.children.length > 0 && renderPreviewItems(item.children, depth + 1, style)}
+            </div>
+          );
+        })}
+      </div>
+    );
+}
+
+// 公布プレビューの1条分。条と書式が変わらなければ描き直さない(300条規模での入力の重さ対策)
+const PreviewArticle = memo(function PreviewArticle({ art, label, style }: { art: ArticleNode; label: string; style: StyleConfig }) {
+
+    return (
+      <div key={art.id} className="space-y-1">
+        {art.caption && style.captionPosition === 'above' && (
+          <div
+            className="text-sm font-medium text-muted"
+            style={{ marginLeft: `${style.captionIndentEm}em` }}
+          >
+            （{art.caption}）
+          </div>
+        )}
+        {art.isDeleted ? (
+          <div style={{ marginLeft: `${style.articleIndentEm}em` }}>
+            <span className="font-semibold">{label}</span>　<span className="text-muted">削除</span>
+          </div>
+        ) : (
+          art.paragraphs.map((para, pIdx) => {
+            const pNum = pIdx + 1;
+            const showPNum = !(pNum === 1 && style.omitFirstParagraphNum);
+            const pNumLabel = showPNum
+              ? formatNumberByStyle(pNum, style.paragraphFormat)
+              : '';
+
+            return (
+              <div
+                key={para.id}
+                style={{
+                  marginLeft: `${pIdx === 0 ? style.articleIndentEm : style.paragraphIndentEm}em`,
+                }}
+                className="leading-relaxed"
+              >
+                <p>
+                  {pIdx === 0 && (
+                    <>
+                      <span className="font-semibold">{label}</span>
+                      {art.caption && style.captionPosition === 'inline' && (
+                        <span className="font-medium">（{art.caption}）</span>
+                      )}
+                      <span>　</span>
+                    </>
+                  )}
+                  {pNumLabel && <span className="font-semibold mr-2 tabular-nums">{pNumLabel}</span>}
+                  <span>{para.content}</span>
+                </p>
+                {para.items.length > 0 && renderPreviewItems(para.items, 0, style)}
+              </div>
+            );
+          })
+        )}
+      </div>
+    );
+});
+
 export function RightInspector({
   doc,
   allDocs = [],
@@ -306,95 +392,9 @@ export function RightInspector({
     }));
   };
 
-  const renderPreviewItems = (items: ItemNode[], depth: number) => {
-    const branches = computeItemNumbers(items, doc.style.branchStartFrom);
-    const levelCfg = doc.style.itemLevels[Math.min(depth, 3)];
-    return (
-      <div className="space-y-1 mt-1">
-        {items.map((item, idx) => {
-          const prefix = formatItemPrefix(item, idx, depth, doc.style, branches.get(item.id));
-          return (
-            <div key={item.id}>
-              <div
-                className="flex items-baseline gap-2 leading-relaxed"
-                style={{
-                  marginLeft: `${levelCfg.indentEm}em`,
-                  paddingLeft: `${levelCfg.hangingEm}em`,
-                  textIndent: `-${levelCfg.hangingEm}em`,
-                }}
-              >
-                <span className="font-medium shrink-0">{prefix}</span>
-                <span className={item.isDeleted ? 'text-muted' : ''}>
-                  {item.isDeleted ? '削除' : item.content}
-                </span>
-              </div>
-              {item.children.length > 0 && renderPreviewItems(item.children, depth + 1)}
-            </div>
-          );
-        })}
-      </div>
-    );
-  };
-
-  const renderPreviewArticle = (art: ArticleNode) => {
-    const info = numbers.get(art.id);
-    const label = info?.displayLabel ?? '第1条';
-
-    return (
-      <div key={art.id} className="space-y-1">
-        {art.caption && doc.style.captionPosition === 'above' && (
-          <div
-            className="text-sm font-medium text-muted"
-            style={{ marginLeft: `${doc.style.captionIndentEm}em` }}
-          >
-            （{art.caption}）
-          </div>
-        )}
-        {art.isDeleted ? (
-          <div style={{ marginLeft: `${doc.style.articleIndentEm}em` }}>
-            <span className="font-semibold">{label}</span>　<span className="text-muted">削除</span>
-          </div>
-        ) : (
-          art.paragraphs.map((para, pIdx) => {
-            const pNum = pIdx + 1;
-            const showPNum = !(pNum === 1 && doc.style.omitFirstParagraphNum);
-            const pNumLabel = showPNum
-              ? formatNumberByStyle(pNum, doc.style.paragraphFormat)
-              : '';
-
-            return (
-              <div
-                key={para.id}
-                style={{
-                  marginLeft: `${pIdx === 0 ? doc.style.articleIndentEm : doc.style.paragraphIndentEm}em`,
-                }}
-                className="leading-relaxed"
-              >
-                <p>
-                  {pIdx === 0 && (
-                    <>
-                      <span className="font-semibold">{label}</span>
-                      {art.caption && doc.style.captionPosition === 'inline' && (
-                        <span className="font-medium">（{art.caption}）</span>
-                      )}
-                      <span>　</span>
-                    </>
-                  )}
-                  {pNumLabel && <span className="font-semibold mr-2 tabular-nums">{pNumLabel}</span>}
-                  <span>{para.content}</span>
-                </p>
-                {para.items.length > 0 && renderPreviewItems(para.items, 0)}
-              </div>
-            );
-          })
-        )}
-      </div>
-    );
-  };
-
   const renderPreviewProvisions = (nodes: ProvisionNode[]) =>
     nodes.map((node) => {
-      if (node.kind === 'article') return renderPreviewArticle(node);
+      if (node.kind === 'article') return <PreviewArticle key={node.id} art={node} label={numbers.get(node.id)?.displayLabel ?? '第1条'} style={doc.style} />;
       const info = numbers.get(node.id);
       return (
         <div key={node.id} className="space-y-3">
@@ -542,7 +542,9 @@ export function RightInspector({
             {doc.supplProvisions.map((suppl) => (
               <div key={suppl.id} className="pt-4 border-t border-border space-y-3">
                 <h3 className="font-semibold text-base">{suppl.title}</h3>
-                {suppl.articles.map(renderPreviewArticle)}
+                {suppl.articles.map((a) => (
+                  <PreviewArticle key={a.id} art={a} label={numbers.get(a.id)?.displayLabel ?? '第1条'} style={doc.style} />
+                ))}
                 {suppl.paragraphs.map((p, idx) => (
                   <p key={p.id} className="leading-relaxed">
                     {!(idx === 0 && doc.style.omitFirstParagraphNum) && (

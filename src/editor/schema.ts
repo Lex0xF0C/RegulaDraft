@@ -15,8 +15,18 @@ export const containerNodeName = (level: ContainerLevel) => `container_${level}`
 const idAttr = { default: '' };
 const optional = { default: null as unknown };
 
-export function buildSchema(profile: StructureProfile = getStructureProfile()): Schema {
+export interface SchemaOptions {
+  /**
+   * true のとき、区分の入れ子・条の置き場をプロファイルで縛らない。
+   * 編集中に文書を扱うエディタ用: プロファイルに合わない既存文書でも編集でき、違反は精査(構造監査)で示す。
+   */
+  permissive?: boolean;
+}
+
+export function buildSchema(profile: StructureProfile = getStructureProfile(), options: SchemaOptions = {}): Schema {
+  const anyChild = `(${[...CONTAINER_LEVELS.map(containerNodeName), 'article'].join(' | ')})*`;
   const childExpr = (parent: ContainerLevel | 'root'): string => {
+    if (options.permissive) return anyChild;
     const parts = profile.allowedChildLevels[parent].map(containerNodeName);
     if (profile.articleAllowedIn.includes(parent)) parts.push('article');
     return parts.length > 0 ? `(${parts.join(' | ')})*` : '';

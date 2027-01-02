@@ -59,3 +59,8 @@ html {
 .pm-host .pm-ptext[data-num]:not([data-num=""])::before,
 .pm-host .pm-itext[data-num]::before { content: attr(data-num) "　"; color: #1d4ed8; font-variant-numeric: tabular-nums; user-select: none; }
 .pm-host .pm-item { margin-left: 1.5rem; }
+.pm-doc .pm-container { margin: 1rem 0 0.5rem; }
+.pm-doc .pm-ctitle { font-size: 1rem; font-weight: 700; margin: 0.75rem 0 0.25rem; }
+.pm-doc .pm-ctitle[data-num]::before { content: attr(data-num) "　"; color: #1d4ed8; }
+.pm-doc .pm-article { margin: 0.5rem 0; padding-top: 0.25rem; border-top: 1px solid #e5e7eb; }
+.pm-doc .pm-caption[data-num]::before { content: attr(data-num) "　（見出し）"; color: #1d4ed8; font-weight: 600; margin-right: 0.5rem; }

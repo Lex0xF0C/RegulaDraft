@@ -1,0 +1,117 @@
+import type { ArticleNode, ContainerNode, ProvisionNode } from '../types/legal';
+import { makeId } from '../utils/provisionOps';
+
+/**
+ * 条の分割・結合・移動(本則の木に対する純関数)。入力は変更せず、できない操作は null を返す。
+ * 構造(条・項・号の入れ子)を壊さないよう、項・号は丸ごと移す。
+ */
+export interface StructOpResult {
+  provisions: ProvisionNode[];
+  /** 操作後にカーソルを置く項・条のID */
+  focusId: string;
+}
+
+/** list 内の id を探し、見つけた配列を fn で差し替える(木全体を再構築) */
+function withList(
+  nodes: ProvisionNode[],
+  id: string,
+  fn: (list: ProvisionNode[], idx: number) => ProvisionNode[] | null
+): ProvisionNode[] | null {
+  const idx = nodes.findIndex((n) => n.id === id);
+  if (idx !== -1) return fn(nodes, idx);
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n.kind !== 'container') continue;
+    const r = withList(n.children, id, fn);
+    if (r) {
+      const copy = nodes.slice();
+      copy[i] = { ...n, children: r };
+      return copy;
+    }
+  }
+  return null;
+}
+
+/** paraIndex 番目の項から後ろを、直後の新しい条に分ける(paraIndex は 1 以上、項数未満) */
+export function splitArticleAt(nodes: ProvisionNode[], articleId: string, paraIndex: number): StructOpResult | null {
+  let focusId = '';
+  const out = withList(nodes, articleId, (list, idx) => {
+    const a = list[idx];
+    if (a.kind !== 'article' || paraIndex < 1 || paraIndex >= a.paragraphs.length) return null;
+    const moved = a.paragraphs.slice(paraIndex);
+    const created: ArticleNode = { kind: 'article', id: makeId('art'), caption: '', paragraphs: moved };
+    focusId = moved[0].id;
+    const copy = list.slice();
+    copy[idx] = { ...a, paragraphs: a.paragraphs.slice(0, paraIndex) };
+    copy.splice(idx + 1, 0, created);
+    return copy;
+  });
+  return out ? { provisions: out, focusId } : null;
+}
+
+/** 直後の条(同じ区分内)の項を、この条の末尾へ取り込む。見出しは取り込む側を残す */
+export function mergeWithNext(nodes: ProvisionNode[], articleId: string): StructOpResult | null {
+  let focusId = '';
+  const out = withList(nodes, articleId, (list, idx) => {
+    const a = list[idx];
+    const b = list[idx + 1];
+    if (a?.kind !== 'article' || b?.kind !== 'article') return null;
+    focusId = b.paragraphs[0]?.id ?? a.id;
+    const copy = list.slice();
+    copy[idx] = { ...a, paragraphs: [...a.paragraphs, ...b.paragraphs] };
+    copy.splice(idx + 1, 1);
+    return copy;
+  });
+  return out ? { provisions: out, focusId } : null;
+}
+
+const firstParaId = (a: ArticleNode) => a.paragraphs[0]?.id ?? a.id;
+
+/**
+ * 条を一つ上/下へ動かす。同じ区分内で入れ替え、端に来たら隣の区分(同階層)の末尾/先頭へ移る。
+ */
+export function moveArticle(nodes: ProvisionNode[], articleId: string, dir: -1 | 1): StructOpResult | null {
+  // まず同じ一覧の中での入れ替え
+  let focusId = '';
+  const swapped = withList(nodes, articleId, (list, idx) => {
+    const t = idx + dir;
+    const a = list[idx];
+    if (a.kind !== 'article' || t < 0 || t >= list.length) return null;
+    focusId = firstParaId(a);
+    const copy = list.slice();
+    copy.splice(idx, 1);
+    copy.splice(t, 0, a);
+    return copy;
+  });
+  if (swapped) return { provisions: swapped, focusId };
+
+  // 端: 親の区分の隣の区分へ移す
+  const moveAcross = (list: ProvisionNode[]): ProvisionNode[] | null => {
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (c.kind !== 'container') continue;
+      const idx = c.children.findIndex((n) => n.id === articleId);
+      if (idx !== -1) {
+        const a = c.children[idx];
+        const edge = dir === -1 ? idx === 0 : idx === c.children.length - 1;
+        const neighbor = list[i + dir];
+        if (a.kind !== 'article' || !edge || neighbor?.kind !== 'container') return null;
+        focusId = firstParaId(a);
+        const copy = list.slice();
+        copy[i] = { ...c, children: c.children.filter((n) => n.id !== articleId) };
+        const nb = neighbor as ContainerNode;
+        copy[i + dir] = { ...nb, children: dir === -1 ? [...nb.children, a] : [a, ...nb.children] };
+        return copy;
+      }
+      const inner = moveAcross(c.children);
+      if (inner) {
+        const copy = list.slice();
+        copy[i] = { ...c, children: inner };
+        return copy;
+      }
+    }
+    return null;
+  };
+  const across = moveAcross(nodes);
+  return across ? { provisions: across, focusId } : null;
+}

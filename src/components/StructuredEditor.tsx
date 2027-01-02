@@ -9,7 +9,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+
+const ProseDocumentEditor = lazy(() => import('../editor/ProseDocumentEditor'));
 import type {
   AppendixTable,
   ArticleNode,
@@ -83,6 +85,22 @@ export function StructuredEditor({
   const [rolePanelArticleId, setRolePanelArticleId] = useState<string | null>(null);
   /** 編集フォームを開いている条(それ以外は整形表示)。 */
   const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
+
+  const [wholeEditor, setWholeEditor] = useState(() => {
+    try {
+      return localStorage.getItem('reguladraft.wholeEditor') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const chooseWhole = (v: boolean) => {
+    setWholeEditor(v);
+    try {
+      localStorage.setItem('reguladraft.wholeEditor', v ? '1' : '0');
+    } catch {
+      /* 記憶できなくても動作には影響しない */
+    }
+  };
 
   const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
   const { clbItems, preventionAudit } = audits;
@@ -297,10 +315,24 @@ export function StructuredEditor({
 
       {/* Main Provisions */}
       <section aria-label="本則エディタ" className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-foreground">本則</h2>
+          <div role="group" aria-label="本則の表示方式" className="inline-flex rounded-control border border-border overflow-hidden text-xs">
+            <button type="button" aria-pressed={!wholeEditor} onClick={() => chooseWhole(false)} className={`px-2 py-1 cursor-pointer ${!wholeEditor ? 'bg-primary text-white' : 'bg-surface text-foreground'}`}>
+              条ごとのカード(従来)
+            </button>
+            <button type="button" aria-pressed={wholeEditor} onClick={() => chooseWhole(true)} className={`px-2 py-1 cursor-pointer ${wholeEditor ? 'bg-primary text-white' : 'bg-surface text-foreground'}`}>
+              全文エディタ(試験)
+            </button>
+          </div>
         </div>
-        {renderProvisionTree(doc.provisions)}
+        {wholeEditor ? (
+          <Suspense fallback={<p className="text-sm text-muted">エディタを読み込み中…</p>}>
+            <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} />
+          </Suspense>
+        ) : (
+          renderProvisionTree(doc.provisions)
+        )}
       </section>
 
       {/* Supplementary Provisions */}
