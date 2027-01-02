@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { baseKeymap } from 'prosemirror-commands';
 import { history, redo, undo } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
 import type { Node as PmNode } from 'prosemirror-model';
 import { EditorState, Plugin, TextSelection, type Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
-import type { ArticleNode, ComputedNumberInfo, LegalDocument, ProvisionNode } from '../types/legal';
+import type { ArticleNode, ArticleSemanticRole, ComputedNumberInfo, ContainerLevel, LegalDocument, ProvisionNode } from '../types/legal';
+import { CONTAINER_LEVEL_LABELS, flattenArticles } from '../utils/numbering';
 import { updateArticleInDoc, updateContainerInDoc } from '../utils/provisionOps';
 import { articleToPm, pmToArticle, provisionsToPmDoc } from './convert';
-import { deleteArticle, insertArticleAfter, mergeWithNext, moveArticle, moveContainer, splitArticleAt, type StructOpResult } from './articleOps';
+import { deleteArticle, deleteContainer, insertArticleAfter, insertContainerAfter, mergeWithNext, moveArticle, moveContainer, setContainerLevel, splitArticleAt, type StructOpResult } from './articleOps';
 import { buildDocDecorations, type IssueTarget } from './numberDecorations';
-import { backspaceAtStart, enterAt, pasteLinesAt, shiftTabAt, tabAt, type OpResult } from './ops';
+import { backspaceAtStart, deleteElementAt, enterAt, pasteLinesAt, shiftTabAt, tabAt, type OpResult } from './ops';
 import { buildSchema } from './schema';
 
 /**
@@ -105,7 +106,18 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
   const pendingFocus = useRef<string | null>(null);
   const [message, setMessage] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDeleteSection, setConfirmDeleteSection] = useState(false);
+  /** カーソルのある条・区分(条の設定パネルと区分の操作の対象) */
+  const [cursor, setCursor] = useState<{ articleId: string | null; containerId: string | null; elementId: string | null }>({ articleId: null, containerId: null, elementId: null });
 
+  const applyArticleOpRef = useRef<((v: EditorView, u: Unit, r: OpResult | null) => boolean) | null>(null);
+  const ctxBody = (view: EditorView) => {
+    const $f = view.state.selection.$from;
+    const t = $f.parent.type.name;
+    if (t !== 'para_text' && t !== 'item_text') return null;
+    const unit = unitAt(view.state.doc, $f.pos);
+    return unit ? { id: $f.node($f.depth - 1).attrs.id as string, unit } : null;
+  };
   const currentArticle = (view: EditorView) => {
     const $f = view.state.selection.$from;
     for (let d = $f.depth; d >= 1; d--) {
@@ -123,11 +135,14 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       return true;
     }
     pendingFocus.current = r.focusId;
+    const base = live.current.doc.provisions;
     live.current.onChangeDoc((prev) => {
-      const again = fn(prev.provisions);
-      return again ? { ...prev, provisions: again.provisions, updatedAt: new Date().toISOString() } : prev;
+      // 新しいIDを作る操作(追加・分割)は、カーソル位置のIDと揃えるため、計算済みの結果をそのまま使う
+      const next = prev.provisions === base ? r : fn(prev.provisions);
+      return next ? { ...prev, provisions: next.provisions, updatedAt: new Date().toISOString() } : prev;
     });
     setMessage(done);
+    view.focus();
     return true;
   };
   const act = {
@@ -156,6 +171,31 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       if (!c) return setMessage('条の中にカーソルを置いてください');
       runStruct((p) => deleteArticle(p, c.id), '条を削除しました(版の履歴から復元できます)', '削除できません(最後の1条は消せません)');
     },
+    removeElement: () => {
+      const v = viewRef.current;
+      const c = v && ctxBody(v);
+      if (!c) return setMessage('項または号の中にカーソルを置いてください');
+      const r = deleteElementAt(pmToArticle(c.unit.node), c.id);
+      if (!r) return setMessage('削除できません(条の最後の項は消せません)');
+      applyArticleOpRef.current?.(v, c.unit, r);
+      v.focus();
+      setMessage('項・号を削除しました(Ctrl/⌘+Z で元に戻せます)');
+    },
+    addSection: () => {
+      const level = (cursorLevel() ?? 'chapter') as ContainerLevel;
+      runStruct((p) => insertContainerAfter(p, cursor.containerId, level), '区分を追加しました(見出しを入力してください)', '追加できません');
+    },
+    removeSection: () => {
+      setConfirmDeleteSection(false);
+      if (!cursor.containerId) return setMessage('区分(章など)の中にカーソルを置いてください');
+      const id = cursor.containerId;
+      runStruct((p) => deleteContainer(p, id), '区分を中の条ごと削除しました(版の履歴から復元できます)', '削除できません(本則の条がなくなる削除はできません)');
+    },
+    changeSectionLevel: (level: ContainerLevel) => {
+      if (!cursor.containerId) return setMessage('区分(章など)の中にカーソルを置いてください');
+      const id = cursor.containerId;
+      runStruct((p) => setContainerLevel(p, id, level), `区分の種類を「${CONTAINER_LEVEL_LABELS[level].ja}」にしました`, '変更できません');
+    },
     moveSection: (dir: -1 | 1) => {
       const v = viewRef.current;
       const $f = v?.state.selection.$from;
@@ -174,6 +214,18 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       runStruct((p) => moveArticle(p, c.id, dir), dir < 0 ? '条を上へ移しました' : '条を下へ移しました', 'これ以上動かせません');
     },
   };
+  const findContainerLevel = (nodes: ProvisionNode[], id: string): ContainerLevel | null => {
+    for (const n of nodes) {
+      if (n.kind !== 'container') continue;
+      if (n.id === id) return n.level;
+      const r = findContainerLevel(n.children, id);
+      if (r) return r;
+    }
+    return null;
+  };
+  function cursorLevel(): ContainerLevel | null {
+    return cursor.containerId ? findContainerLevel(doc.provisions, cursor.containerId) : null;
+  }
   const actRef = useRef(act);
   actRef.current = act;
 
@@ -198,6 +250,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       view.dispatch(tr.scrollIntoView());
       return true;
     };
+    applyArticleOpRef.current = applyArticleOp;
     const ctx = (view: EditorView) => {
       const sel = view.state.selection;
       if (!sel.empty) return null;
@@ -278,6 +331,20 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
       dispatchTransaction(tr) {
         const next = view.state.apply(tr);
         view.updateState(next);
+        {
+          const $f = next.selection.$from;
+          let articleId: string | null = null;
+          let containerId: string | null = null;
+          let elementId: string | null = null;
+          for (let d = $f.depth; d >= 1; d--) {
+            const n = $f.node(d);
+            const t = n.type.name;
+            if (!elementId && (t === 'paragraph' || t === 'item')) elementId = n.attrs.id;
+            if (!articleId && t === 'article') articleId = n.attrs.id;
+            if (!containerId && t.startsWith('container_') && t !== 'container_title') containerId = n.attrs.id;
+          }
+          setCursor((c) => (c.articleId === articleId && c.containerId === containerId && c.elementId === elementId ? c : { articleId, containerId, elementId }));
+        }
         if (!tr.docChanged || tr.getMeta('reload') || tr.getMeta('noemit')) return;
         const id = tr.getMeta('articleEdit') as string | undefined;
         const unit = id ? unitAt(next.doc, (findByIdPos(next.doc, id, ['article']) ?? 0) + 1) : singleUnit(tr.before, next.doc);
@@ -370,10 +437,26 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
     view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(pos + 2))).scrollIntoView());
   }, [selectedId]);
 
+  // 条番号などの表示が変わったら(枝番の切替・条の入れ替えなど)描き直す
+  const labelSig = useMemo(() => {
+    const parts: string[] = [];
+    numbers.forEach((v, k) => parts.push(k + v.displayLabel));
+    return parts.join('|');
+  }, [numbers]);
+  useEffect(() => {
+    viewRef.current?.dispatch(viewRef.current.state.tr.setMeta('redecorate', true));
+  }, [labelSig]);
+
   // 番号の書式が変わったら表示を描き直す
   useEffect(() => {
     viewRef.current?.dispatch(viewRef.current.state.tr.setMeta('redecorate', true));
   }, [doc.style, issues, issueTargets]);
+
+  const currentArt = useMemo(() => (cursor.articleId ? flattenArticles(doc.provisions).find((a) => a.id === cursor.articleId) ?? null : null), [cursor.articleId, doc.provisions]);
+  const patchArticle = (patch: Partial<ArticleNode>) => {
+    if (!currentArt) return;
+    live.current.onChangeDoc((prev) => updateArticleInDoc(prev, currentArt.id, (a) => ({ ...a, ...patch })));
+  };
 
   return (
     <div className="space-y-2">
@@ -396,6 +479,57 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
         )}
         <span role="status" aria-live="polite" className="text-muted">{message}</span>
       </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs" role="toolbar" aria-label="項・号と区分の操作">
+        <button type="button" onClick={act.removeElement} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">この項・号を削除</button>
+        <span className="text-muted">区分:</span>
+        <select
+          aria-label="区分の種類"
+          disabled={!cursor.containerId}
+          value={cursorLevel() ?? ''}
+          onChange={(e) => act.changeSectionLevel(e.target.value as ContainerLevel)}
+          className="rounded-control border border-border bg-surface px-1 py-1"
+        >
+          {cursor.containerId ? null : <option value="">(区分の外)</option>}
+          {(Object.keys(CONTAINER_LEVEL_LABELS) as ContainerLevel[]).map((l) => (
+            <option key={l} value={l}>{CONTAINER_LEVEL_LABELS[l].ja}</option>
+          ))}
+        </select>
+        <button type="button" onClick={act.addSection} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">区分を追加</button>
+        {confirmDeleteSection ? (
+          <span className="inline-flex items-center gap-1">
+            <span className="text-accent">この区分を中の条ごと削除しますか?</span>
+            <button type="button" onClick={act.removeSection} className="px-2 py-1 rounded-control border border-accent text-accent cursor-pointer">削除する</button>
+            <button type="button" onClick={() => setConfirmDeleteSection(false)} className="px-2 py-1 rounded-control border border-border bg-surface cursor-pointer">やめる</button>
+          </span>
+        ) : (
+          <button type="button" disabled={!cursor.containerId} onClick={() => setConfirmDeleteSection(true)} className="px-2 py-1 rounded-control border border-border bg-surface text-accent cursor-pointer disabled:opacity-50">この区分を削除</button>
+        )}
+      </div>
+      {currentArt && (
+        <div className="flex flex-wrap items-center gap-3 text-xs rounded-control border border-border bg-background px-2 py-1.5" role="group" aria-label="この条の設定">
+          <span className="font-medium">この条の設定({numbers.get(currentArt.id)?.displayLabel ?? '条'}):</span>
+          <label className="inline-flex items-center gap-1 cursor-pointer">
+            <input type="checkbox" checked={Boolean(currentArt.isBranch)} onChange={(e) => patchArticle({ isBranch: e.target.checked, manualBranch: e.target.checked ? currentArt.manualBranch ?? String(doc.style.branchStartFrom) : currentArt.manualBranch })} />
+            枝番
+          </label>
+          {currentArt.isBranch && (
+            <input type="text" aria-label="枝番指定" value={currentArt.manualBranch ?? ''} onChange={(e) => patchArticle({ manualBranch: e.target.value })} placeholder="2 または 2の2" className="w-24 rounded-control border border-border bg-surface px-2 py-0.5 tabular-nums" />
+          )}
+          <label className="inline-flex items-center gap-1 cursor-pointer text-accent">
+            <input type="checkbox" checked={Boolean(currentArt.isDeleted)} onChange={(e) => patchArticle({ isDeleted: e.target.checked })} />
+            削除扱い
+          </label>
+          <label className="inline-flex items-center gap-1">
+            役割
+            <select aria-label="条の機能役割" value={currentArt.semanticRole ?? 'general'} onChange={(e) => patchArticle({ semanticRole: e.target.value as ArticleSemanticRole })} className="rounded-control border border-border bg-surface px-1 py-0.5">
+              <option value="general">通常</option>
+              <option value="definition">定義条項</option>
+              <option value="delegation">委任条項</option>
+              <option value="penalty">罰則・制裁</option>
+            </select>
+          </label>
+        </div>
+      )}
       <div ref={hostRef} className="pm-host pm-doc rounded-control border border-border bg-surface px-3" />
     </div>
   );

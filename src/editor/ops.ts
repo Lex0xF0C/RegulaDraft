@@ -194,3 +194,21 @@ export function pasteLinesAt(src: ArticleNode, id: string, offset: number, lines
   list.splice(idx + 1, 0, ...created);
   return { article, focus: { id: last.id, offset: ls[ls.length - 1].length } };
 }
+
+/** 項または号を削除する(号は下位の号ごと)。条に項が1つしか無いときは消せない */
+export function deleteElementAt(src: ArticleNode, id: string): OpResult | null {
+  const article = clone(src);
+  const loc = locate(article, id);
+  if (!loc) return null;
+  if (loc.kind === 'para') {
+    if (article.paragraphs.length <= 1) return null;
+    article.paragraphs.splice(loc.p, 1);
+    const near = article.paragraphs[Math.min(loc.p, article.paragraphs.length - 1)];
+    return { article, focus: { id: near.id, offset: 0 } };
+  }
+  const para = article.paragraphs[loc.p];
+  const { list, idx, parent } = listAt(para, loc.path);
+  list.splice(idx, 1);
+  const near = list[Math.min(idx, list.length - 1)] ?? parent ?? para;
+  return { article, focus: { id: near.id, offset: 0 } };
+}

@@ -164,3 +164,55 @@ export function moveContainer(nodes: ProvisionNode[], containerId: string, dir: 
   });
   return out ? { provisions: out, focusId } : null;
 }
+
+/** カーソルのある区分(なければ本則の末尾)の直後に、同じ種類の新しい区分(空の条つき)を入れる */
+export function insertContainerAfter(
+  nodes: ProvisionNode[],
+  afterContainerId: string | null,
+  level: ContainerNode['level']
+): StructOpResult {
+  const para = { id: makeId('para'), content: '', items: [] };
+  const article: ArticleNode = { kind: 'article', id: makeId('art'), caption: '', paragraphs: [para] };
+  const created: ContainerNode = { kind: 'container', id: makeId('ch'), level, title: '', children: [article] };
+  if (afterContainerId) {
+    const out = withList(nodes, afterContainerId, (list, idx) => {
+      const copy = list.slice();
+      copy.splice(idx + 1, 0, created);
+      return copy;
+    });
+    if (out) return { provisions: out, focusId: para.id };
+  }
+  return { provisions: [...nodes, created], focusId: para.id };
+}
+
+const countArticlesIn = (ns: ProvisionNode[]): number => ns.reduce((s, n) => s + (n.kind === 'article' ? 1 : countArticlesIn(n.children)), 0);
+
+/** 区分を、中の条ごと削除する。本則に条が1つも残らなくなる削除はしない */
+export function deleteContainer(nodes: ProvisionNode[], containerId: string): StructOpResult | null {
+  let focusId = '';
+  const out = withList(nodes, containerId, (list, idx) => {
+    const c = list[idx];
+    if (c.kind !== 'container') return null;
+    const rest = list.slice();
+    rest.splice(idx, 1);
+    const near = rest[idx] ?? rest[idx - 1];
+    focusId = near ? (near.kind === 'article' ? firstParaId(near) : near.id) : '';
+    return rest;
+  });
+  if (!out || countArticlesIn(out) === 0) return null;
+  return { provisions: out, focusId };
+}
+
+/** 区分の種類(編・章・節・款・目)を変える。中身はそのまま */
+export function setContainerLevel(nodes: ProvisionNode[], containerId: string, level: ContainerNode['level']): StructOpResult | null {
+  let changed = false;
+  const out = withList(nodes, containerId, (list, idx) => {
+    const c = list[idx];
+    if (c.kind !== 'container' || c.level === level) return null;
+    changed = true;
+    const copy = list.slice();
+    copy[idx] = { ...c, level };
+    return copy;
+  });
+  return out && changed ? { provisions: out, focusId: containerId } : null;
+}
