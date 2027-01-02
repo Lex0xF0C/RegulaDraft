@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- 日本語変換中に Alt を単独で押して離すと、Chrome(Windows)がブラウザのメニューへフォーカスを移し、未確定の文字が消える問題。変換中の Alt 単独の keydown/keyup を `preventDefault` する処理をアプリ全体の1か所(`src/utils/imeAltGuard.ts`、`main.tsx` で導入)に追加。変換していないときの Alt、Alt+他のキーは変えない。診断ページ(ime-diag.html)に「何もしない/keydownだけ/keyupだけ/両方」の4つの textarea を追加。
+
 ### Added
 - **[Versions / Storage]** 版ダイアログに「保存済みの版の容量」を追加した。版ごとの大きさの目安とブラウザの保存領域の使用量を表示し、不要な版を本人の操作で削除できる(二段階の確認つき。承認記録が指す版は削除不可。自動では消さない)。保存形式は変更していない。
 - **[Storage]** 段階Eの残り: File System Access API 対応ブラウザでのみ「保存先を指定して保存」「上書き保存」を出力画面に追加した。未対応ブラウザでは従来のダウンロード保存のまま(ボタンは出ない)。
