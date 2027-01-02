@@ -52,7 +52,9 @@ export function buildDocDecorations(
   doc: PmNode,
   numbers: Map<string, ComputedNumberInfo>,
   style: StyleConfig,
-  styleKey: string
+  styleKey: string,
+  /** 条ID → 確認が必要な事項の見出し(検査結果。条の外枠に印を付ける) */
+  issues?: Map<string, string[]>
 ): DecorationSet {
   const decos: Decoration[] = [];
   const walk = (parent: PmNode, start: number) => {
@@ -60,6 +62,10 @@ export function buildDocDecorations(
     parent.forEach((n) => {
       if (n.type.name === 'article') {
         const label = numbers.get(n.attrs.id)?.displayLabel ?? '条';
+        const found = issues?.get(n.attrs.id);
+        if (found && found.length > 0) {
+          decos.push(Decoration.node(pos, pos + n.nodeSize, { class: 'pm-has-issue', 'data-issues': `確認${found.length}件: ${found.slice(0, 3).join(' / ')}`, title: found.join('\n') }));
+        }
         for (const s of articleSpecs(n, label, style, styleKey)) {
           decos.push(Decoration.node(pos + s.from, pos + s.to, { 'data-num': s.label }));
         }

@@ -107,7 +107,9 @@ function AppInner({ initialState }: { initialState: InitialLoadResult }) {
 
   // 検査は重いので、入力が止まってから(350ms後)計算する(3系統を1回だけ実行し、各画面で共有する)
   const liveInputs = useMemo(() => ({ doc: activeDoc, numbers, documents }), [activeDoc, numbers, documents]);
-  const settled = useSettledValue(liveInputs, 350);
+  const settledRaw = useSettledValue(liveInputs, 350);
+  // 別の規程に切り替えた直後は、前の規程の検査結果を出さず、すぐ計算し直す
+  const settled = settledRaw.doc.id === activeDoc.id ? settledRaw : liveInputs;
   const deferredDoc = settled.doc;
   const deferredNumbers = settled.numbers;
   const deferredDocuments = settled.documents;

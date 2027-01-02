@@ -106,11 +106,25 @@ export function StructuredEditor({
   const { clbItems, preventionAudit } = audits;
 
   // 用語定義の解決は重いので、入力が止まってから更新する(ポップアップ表示用)
-  const settledDefs = useSettledValue({ doc, numbers }, 350);
+  const liveDefs = useMemo(() => ({ doc, numbers }), [doc, numbers]);
+  const settledDefsRaw = useSettledValue(liveDefs, 350);
+  const settledDefs = settledDefsRaw.doc.id === doc.id ? settledDefsRaw : liveDefs;
   const resolvedDefinitions = useMemo(
     () => extractResolvedTermDefinitions(settledDefs.doc, settledDefs.numbers),
     [settledDefs]
   );
+  // 本文内の検証マーク用: 条ごとの確認事項(重大・要注意のみ。ヘッダの件数・条のバッジと同じ基準)
+  const issuesByArticle = useMemo(() => {
+    const m = new Map<string, string[]>();
+    const add = (id: string | undefined, title: string) => {
+      if (id) m.set(id, [...(m.get(id) ?? []), title]);
+    };
+    for (const i of clbItems) if (i.severity === 'warning') add(i.articleId, i.title);
+    for (const i of preventionAudit.issues) {
+      if (i.severity === 'error' || i.severity === 'warning') add(i.articleId, `[${i.categoryLabel}] ${i.title}`);
+    }
+    return m;
+  }, [clbItems, preventionAudit]);
   const activePopupTerm = useMemo<ResolvedTermDefinition | null>(
     () => resolvedDefinitions.find((d) => d.id === activePopupTermId) ?? null,
     [resolvedDefinitions, activePopupTermId]
@@ -328,7 +342,7 @@ export function StructuredEditor({
         </div>
         {wholeEditor ? (
           <Suspense fallback={<p className="text-sm text-muted">エディタを読み込み中…</p>}>
-            <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} />
+            <ProseDocumentEditor doc={doc} numbers={numbers} onChangeDoc={onChangeDoc} selectedId={selectedId} issues={issuesByArticle} />
           </Suspense>
         ) : (
           renderProvisionTree(doc.provisions)

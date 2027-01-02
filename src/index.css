@@ -64,3 +64,5 @@ html {
 .pm-doc .pm-ctitle[data-num]::before { content: attr(data-num) "　"; color: #1d4ed8; }
 .pm-doc .pm-article { margin: 0.5rem 0; padding-top: 0.25rem; border-top: 1px solid #e5e7eb; }
 .pm-doc .pm-caption[data-num]::before { content: attr(data-num) "　（見出し）"; color: #1d4ed8; font-weight: 600; margin-right: 0.5rem; }
+.pm-doc .pm-has-issue { border-left: 3px solid #b91c1c; padding-left: 0.5rem; position: relative; }
+.pm-doc .pm-has-issue::after { content: attr(data-issues); display: block; font-size: 0.75rem; color: #b91c1c; user-select: none; padding-bottom: 0.25rem; }

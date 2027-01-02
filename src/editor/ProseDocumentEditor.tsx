@@ -25,6 +25,8 @@ interface Props {
   doc: LegalDocument;
   numbers: Map<string, ComputedNumberInfo>;
   onChangeDoc: (updater: (prev: LegalDocument) => LegalDocument) => void;
+  /** 条ID → 確認が必要な事項(検査結果)。該当する条に印を付ける */
+  issues?: Map<string, string[]>;
   /** アウトラインで選ばれた条(そこへスクロールしてカーソルを置く) */
   selectedId?: string | null;
 }
@@ -88,11 +90,11 @@ function findByIdPos(doc: PmNode, id: string, types: string[]): number | null {
 
 const bodyOf = (a: { caption: string; paragraphs: unknown }) => JSON.stringify([a.caption, a.paragraphs]);
 
-export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId }: Props) {
+export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selectedId, issues }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const live = useRef({ doc, numbers, onChangeDoc });
-  live.current = { doc, numbers, onChangeDoc };
+  const live = useRef({ doc, numbers, onChangeDoc, issues });
+  live.current = { doc, numbers, onChangeDoc, issues };
   const styleKey = useRef('');
   styleKey.current = JSON.stringify(doc.style);
   const emitted = useRef(new Map<string, unknown>());
@@ -221,7 +223,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
           }
         },
         props: {
-          decorations: (state) => buildDocDecorations(state.doc, live.current.numbers, live.current.doc.style, styleKey.current),
+          decorations: (state) => buildDocDecorations(state.doc, live.current.numbers, live.current.doc.style, styleKey.current, live.current.issues),
           handlePaste: (view, event) => {
             const flat = (event.clipboardData?.getData('text/plain') ?? '').replace(/\s*[\r\n]+\s*/g, '');
             if (flat) view.dispatch(view.state.tr.insertText(flat).scrollIntoView());
@@ -337,7 +339,7 @@ export default function ProseDocumentEditor({ doc, numbers, onChangeDoc, selecte
   // 番号の書式が変わったら表示を描き直す
   useEffect(() => {
     viewRef.current?.dispatch(viewRef.current.state.tr.setMeta('redecorate', true));
-  }, [doc.style]);
+  }, [doc.style, issues]);
 
   return (
     <div className="space-y-2">
