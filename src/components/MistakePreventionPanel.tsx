@@ -290,7 +290,7 @@ export function MistakePreventionPanel({
                   onClick={() => setFilter(opt.id)}
                   className={`px-2 py-1 rounded-control cursor-pointer transition-colors whitespace-nowrap tabular-nums ${
                     isActive
-                      ? 'bg-primary text-primary-foreground font-medium'
+                      ? 'bg-selected text-foreground border-primary font-medium'
                       : 'text-muted hover:text-foreground'
                   }`}
                 >

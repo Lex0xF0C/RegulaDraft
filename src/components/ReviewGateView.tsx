@@ -287,7 +287,7 @@ export function ReviewGateView({
                         onClick={() => setClbCategoryFilter(pill.id)}
                         className={`px-2 py-0.5 rounded-control cursor-pointer transition-colors ${
                           clbCategoryFilter === pill.id
-                            ? 'bg-primary text-primary-foreground font-medium'
+                            ? 'bg-selected text-foreground border-primary font-medium'
                             : 'bg-background text-muted hover:text-foreground border border-border'
                         }`}
                       >
@@ -339,7 +339,7 @@ export function ReviewGateView({
                             )}
                           </div>
 
-                          <div className="p-2 rounded bg-surface border border-border font-mono text-xs space-y-1">
+                          <div className="p-2 rounded-control bg-surface border border-border font-mono text-xs space-y-1">
                             <div className="text-muted line-through truncate">原文: {item.originalText}</div>
                             <div className="text-foreground font-medium truncate">
                               <span className="text-valid font-semibold mr-1">推:</span>

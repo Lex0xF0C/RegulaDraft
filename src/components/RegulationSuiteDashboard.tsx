@@ -862,7 +862,7 @@ export function RegulationSuiteDashboard({
               onClick={() => setSelectedSystem('ALL')}
               className={`px-2 py-1 rounded-control border text-xs cursor-pointer whitespace-nowrap tabular-nums ${
                 selectedSystem === 'ALL'
-                  ? 'border-primary bg-primary text-primary-foreground font-semibold'
+                  ? 'border-primary bg-selected text-foreground border-primary font-semibold'
                   : 'border-border bg-background text-foreground hover:border-primary/60'
               }`}
             >
@@ -875,7 +875,7 @@ export function RegulationSuiteDashboard({
                 onClick={() => setSelectedSystem(sys.systemName)}
                 className={`px-2 py-1 rounded-control border text-xs cursor-pointer whitespace-nowrap tabular-nums ${
                   selectedSystem === sys.systemName
-                    ? 'border-primary bg-primary text-primary-foreground font-semibold'
+                    ? 'border-primary bg-selected text-foreground border-primary font-semibold'
                     : 'border-border bg-background text-foreground hover:border-primary/60'
                 }`}
               >
@@ -929,7 +929,7 @@ export function RegulationSuiteDashboard({
                   onClick={() => setRelationFilter(opt.id)}
                   className={`px-2 py-0.5 rounded-control cursor-pointer whitespace-nowrap ${
                     relationFilter === opt.id
-                      ? 'bg-primary text-primary-foreground font-semibold'
+                      ? 'bg-selected text-foreground border-primary font-semibold'
                       : 'text-muted hover:text-foreground'
                   }`}
                 >
@@ -952,7 +952,7 @@ export function RegulationSuiteDashboard({
                   onClick={() => setEdgeFilter(opt.id)}
                   className={`px-2 py-0.5 rounded-control cursor-pointer whitespace-nowrap ${
                     edgeFilter === opt.id
-                      ? 'bg-primary text-primary-foreground font-semibold'
+                      ? 'bg-selected text-foreground border-primary font-semibold'
                       : 'text-muted hover:text-foreground'
                   }`}
                 >
@@ -1205,7 +1205,7 @@ export function RegulationSuiteDashboard({
                   onClick={() => setEdgeFilter(opt.id)}
                   className={`px-2.5 py-1 rounded-control cursor-pointer whitespace-nowrap ${
                     edgeFilter === opt.id
-                      ? 'bg-primary text-primary-foreground font-semibold'
+                      ? 'bg-selected text-foreground border-primary font-semibold'
                       : 'text-muted hover:text-foreground'
                   }`}
                 >
@@ -1235,7 +1235,7 @@ export function RegulationSuiteDashboard({
                 onClick={() => setSelectedSystem('ALL')}
                 className={`px-2 py-0.5 rounded-control border text-xs cursor-pointer whitespace-nowrap ${
                   selectedSystem === 'ALL'
-                    ? 'border-primary bg-primary text-primary-foreground font-semibold'
+                    ? 'border-primary bg-selected text-foreground border-primary font-semibold'
                     : 'border-border bg-background text-foreground'
                 }`}
               >
@@ -1248,7 +1248,7 @@ export function RegulationSuiteDashboard({
                   onClick={() => setSelectedSystem(sysName)}
                   className={`px-2 py-0.5 rounded-control border text-xs cursor-pointer whitespace-nowrap ${
                     selectedSystem === sysName
-                      ? 'border-primary bg-primary text-primary-foreground font-semibold'
+                      ? 'border-primary bg-selected text-foreground border-primary font-semibold'
                       : 'border-border bg-background text-foreground'
                   }`}
                 >

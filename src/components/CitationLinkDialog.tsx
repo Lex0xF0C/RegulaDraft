@@ -575,7 +575,7 @@ export function CitationLinkDialog({
                       </Field>
 
                       {selectedLawArticleObj && (
-                        <div className="p-2 rounded bg-surface border border-border text-xs text-muted max-h-24 overflow-y-auto leading-relaxed">
+                        <div className="p-2 rounded-control bg-surface border border-border text-xs text-muted max-h-24 overflow-y-auto leading-relaxed">
                           {selectedLawArticleObj.art.paragraphs
                             .map((p) => p.content)
                             .join(' ')}

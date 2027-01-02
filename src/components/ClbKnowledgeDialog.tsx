@@ -242,11 +242,11 @@ export function ClbKnowledgeDialog({ open, onClose }: ClbKnowledgeDialogProps) {
                   <p className="text-muted">
                     単純な2者または同列の接続には<strong>「及び」</strong>を用います。複数のグループをさらに束ねて大段階の接続を行う場合に<strong>「並びに」</strong>を用います。
                   </p>
-                  <div className="p-2.5 rounded bg-surface border border-border font-mono text-foreground space-y-1">
+                  <div className="p-2.5 rounded-control bg-surface border border-border font-mono text-foreground space-y-1">
                     <div className="text-primary font-semibold">[正例: (小階層) 及び (小階層) 並びに (大階層)]</div>
                     <div>「社員の<strong>氏名及び住所</strong><span className="text-primary font-bold">並びに</span><strong>生年月日及びマイナンバー</strong>」</div>
                   </div>
-                  <div className="p-2.5 rounded bg-accent/5 border border-accent/30 font-mono text-accent space-y-1">
+                  <div className="p-2.5 rounded-control bg-accent/5 border border-accent/30 font-mono text-accent space-y-1">
                     <div className="font-semibold">[誤例: 並びにを単独で使う／及びと逆転させる]</div>
                     <div>「社員の氏名<span className="underline font-bold">並びに</span>住所」（※「氏名<span className="font-bold">及び</span>住所」とすべき）</div>
                   </div>
@@ -263,11 +263,11 @@ export function ClbKnowledgeDialog({ open, onClose }: ClbKnowledgeDialogProps) {
                   <p className="text-muted">
                     選択肢が2段階に分かれる場合、<strong>最も大きな選択段階に「又は」</strong>を用い、<strong>その下位の小さな選択段階に「若しくは」</strong>を用います。
                   </p>
-                  <div className="p-2.5 rounded bg-surface border border-border font-mono text-foreground space-y-1">
+                  <div className="p-2.5 rounded-control bg-surface border border-border font-mono text-foreground space-y-1">
                     <div className="text-primary font-semibold">[正例: (小階層 若しくは 小階層) 又は (小階層 若しくは 小階層)]</div>
                     <div>「<strong>書面<span className="text-primary font-bold">若しくは</span>電磁的記録</strong>の交付<span className="text-primary font-bold">又は</span><strong>口頭<span className="text-primary font-bold">若しくは</span>電話</strong>による通知」</div>
                   </div>
-                  <div className="p-2.5 rounded bg-accent/5 border border-accent/30 font-mono text-accent space-y-1">
+                  <div className="p-2.5 rounded-control bg-accent/5 border border-accent/30 font-mono text-accent space-y-1">
                     <div className="font-semibold">[誤例: 又はを使わずに若しくはを単独で使う]</div>
                     <div>「書面<span className="underline font-bold">若しくは</span>口頭」（※「書面<span className="font-bold">又は</span>口頭」とすべき）</div>
                   </div>
@@ -299,7 +299,7 @@ export function ClbKnowledgeDialog({ open, onClose }: ClbKnowledgeDialogProps) {
                   <p className="text-muted leading-relaxed">
                     号の各項目が名詞（体言）で終わっているときは、<strong>文末に句点「。」を付けてはなりません</strong>。
                   </p>
-                  <div className="p-2.5 rounded bg-surface border border-border font-mono space-y-1">
+                  <div className="p-2.5 rounded-control bg-surface border border-border font-mono space-y-1">
                     <div className="text-valid font-semibold">○ 正しい記載:</div>
                     <div>一　氏名、住所及び生年月日</div>
                     <div>二　職務上の地位又は役職</div>
@@ -317,7 +317,7 @@ export function ClbKnowledgeDialog({ open, onClose }: ClbKnowledgeDialogProps) {
                   <p className="text-muted leading-relaxed">
                     号の末尾が<strong>「…すること。」「…したとき。」</strong>などの用言や結びの形式で終わる場合、または号の内部に第2文（ただし書・後段）が続く場合は、必ず<strong>句点「。」を付します</strong>。
                   </p>
-                  <div className="p-2.5 rounded bg-surface border border-border font-mono space-y-1">
+                  <div className="p-2.5 rounded-control bg-surface border border-border font-mono space-y-1">
                     <div className="text-valid font-semibold">○ 正しい記載:</div>
                     <div>一　所定の期日までに誓約書を提出すること。</div>
                     <div>二　会社財産を毀損したとき。</div>
@@ -374,7 +374,7 @@ export function ClbKnowledgeDialog({ open, onClose }: ClbKnowledgeDialogProps) {
 
               <div className="p-3 rounded-control border border-border bg-background text-xs space-y-2">
                 <span className="font-semibold text-foreground">一部改正条文（社内通達・規程改定文）の定型書式</span>
-                <div className="p-2.5 rounded bg-surface border border-border font-mono text-muted space-y-1">
+                <div className="p-2.5 rounded-control bg-surface border border-border font-mono text-muted space-y-1">
                   <div>就業規則（令和6年規程第1号）の一部を次のように改正する。</div>
                   <div className="text-foreground">第12条の次に次の1条を加える。</div>
                   <div className="text-primary">（テレワーク時の勤務規律）</div>

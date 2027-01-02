@@ -66,7 +66,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
             WordやPDFなどの非構造化文書では、条文を1つ挿入しただけで後続の条番号がすべてずれ、<strong>「第15条の規定により…」といった規程内の相互参照や、他規程・ガイドラインからの引用リンクが破綻</strong>します。XML化することで以下の実務価値が生まれます:
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-            <div className="p-2 rounded bg-surface border border-border/60">
+            <div className="p-2 rounded-control bg-surface border border-border/60">
               <span className="font-semibold text-foreground flex items-center gap-1">
                 <Link2 className="w-3.5 h-3.5 text-primary" />
                 1. リンク切れ・削除条文参照の自動検出
@@ -75,7 +75,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
                 「精査・確定」ダイアログにより、存在しない条項・項・号への参照、前条・次条・同条のポインタズレ、読替元文言の不一致、括弧閉じ忘れ等を機械的に即時警告します。
               </p>
             </div>
-            <div className="p-2 rounded bg-surface border border-border/60">
+            <div className="p-2 rounded-control bg-surface border border-border/60">
               <span className="font-semibold text-foreground flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5 text-valid" />
                 2. 改正枝番（第N条の2）の自動整合
@@ -84,7 +84,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
                 「枝番挿入」により、後続の条番号をずらさずに新条項を安全に追加。Akoma Ntoso の <code>eId</code> へ自動変換されます。
               </p>
             </div>
-            <div className="p-2 rounded bg-surface border border-border/60">
+            <div className="p-2 rounded-control bg-surface border border-border/60">
               <span className="font-semibold text-foreground flex items-center gap-1">
                 <BookOpen className="w-3.5 h-3.5 text-primary" />
                 3. 定義語・重要用語の追跡
@@ -93,7 +93,7 @@ export function HelpSyntaxDialog({ open, onClose }: HelpSyntaxDialogProps) {
                 定義条項で定めた用語を条文執筆中にリアルタイムハイライトし、クリックだけで定義元と意味を確認できます。
               </p>
             </div>
-            <div className="p-2 rounded bg-surface border border-border/60">
+            <div className="p-2 rounded-control bg-surface border border-border/60">
               <span className="font-semibold text-foreground flex items-center gap-1">
                 <Cpu className="w-3.5 h-3.5 text-primary" />
                 4. 現行版保持・新旧対照表の自動生成

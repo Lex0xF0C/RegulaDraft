@@ -727,13 +727,13 @@ export function DocumentAddDialog({
                         <span>Akoma Ntoso XML 解析・検証プレビュー: {aknPendingImport.doc.meta.title}</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-xs">
+                        <span className="px-2 py-0.5 rounded-control bg-background border border-border font-mono text-xs">
                           {aknPendingImport.report.sourceFormat === 'akn_3_1'
                             ? 'AKN 3.1 (Core v2.0 互換プロファイル)'
                             : 'AKN 3.0 (Core v1.0)'}
                         </span>
                         {aknPendingImport.report.detectedVersionAttr && (
-                          <span className="px-2 py-0.5 rounded bg-background border border-border font-mono text-xs text-muted">
+                          <span className="px-2 py-0.5 rounded-control bg-background border border-border font-mono text-xs text-muted">
                             version=&quot;{aknPendingImport.report.detectedVersionAttr}&quot;
                           </span>
                         )}
@@ -741,37 +741,37 @@ export function DocumentAddDialog({
                     </div>
 
                     {aknPendingImport.report.detectedNamespaceUri && (
-                      <div className="text-xs text-muted font-mono bg-background border border-border rounded px-2 py-1 break-all">
+                      <div className="text-xs text-muted font-mono bg-background border border-border rounded-control px-2 py-1 break-all">
                         検出名前空間: {aknPendingImport.report.detectedNamespaceUri}
                       </div>
                     )}
 
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                      <div className="p-2 rounded bg-background border border-border">
+                      <div className="p-2 rounded-control bg-background border border-border">
                         <div className="text-xs text-muted">取込条文数</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.importedArticlesCount}条
                         </div>
                       </div>
-                      <div className="p-2 rounded bg-background border border-border">
+                      <div className="p-2 rounded-control bg-background border border-border">
                         <div className="text-xs text-muted">章・節等</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.importedContainersCount}区分
                         </div>
                       </div>
-                      <div className="p-2 rounded bg-background border border-border">
+                      <div className="p-2 rounded-control bg-background border border-border">
                         <div className="text-xs text-muted">主体・用語定義</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.importedEntitiesCount}件
                         </div>
                       </div>
-                      <div className="p-2 rounded bg-background border border-border">
+                      <div className="p-2 rounded-control bg-background border border-border">
                         <div className="text-xs text-muted">インライン保持</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.preservedInlineCount ?? 0}箇所
                         </div>
                       </div>
-                      <div className="p-2 rounded bg-background border border-border">
+                      <div className="p-2 rounded-control bg-background border border-border">
                         <div className="text-xs text-muted">未対応XML保持</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {aknPendingImport.report.preservedFragmentsCount}断片
@@ -786,7 +786,7 @@ export function DocumentAddDialog({
                     </div>
 
                     {aknPendingImport.report.warnings.length > 0 && (
-                      <div className="p-2.5 rounded bg-background border border-border space-y-1">
+                      <div className="p-2.5 rounded-control bg-background border border-border space-y-1">
                         <div className="font-semibold text-accent flex items-center gap-1">
                           <AlertTriangle className="w-3.5 h-3.5" />
                           変換・保持に関する確認事項 ({aknPendingImport.report.warnings.length}件)
