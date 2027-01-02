@@ -77,9 +77,9 @@ export function SuitePortalView({ activeDoc, allDocs, onSelectDocument, onGoToEd
   };
 
   return (
-    <main className="flex-1 min-h-0 flex bg-background text-sm">
+    <main className="flex-1 min-h-0 flex flex-col lg:flex-row bg-background text-sm">
       {/* 左: 系統ツリー */}
-      <aside aria-label="系統ツリー" className="w-64 shrink-0 flex flex-col bg-surface border-r border-border min-h-0">
+      <aside aria-label="系統ツリー" className="hidden lg:flex w-64 shrink-0 flex-col bg-surface border-r border-border min-h-0">
         <div className="px-3 py-2 border-b border-border flex items-center justify-between">
           <h2 className="text-sm font-semibold">系統</h2>
           <button type="button" onClick={() => setSystem(null)} className={`text-xs cursor-pointer ${system === null ? 'text-muted' : 'text-primary hover:underline'}`}>すべて</button>
@@ -105,12 +105,22 @@ export function SuitePortalView({ activeDoc, allDocs, onSelectDocument, onGoToEd
 
       {/* 中央: 文書の表 */}
       <section aria-label="文書の表" className="flex-1 min-w-0 min-h-0 overflow-auto bg-surface">
+        <div className="lg:hidden flex items-center gap-2 px-3 py-1.5 border-b border-border bg-background text-xs">
+          <label htmlFor="suite-system-filter">系統</label>
+          <select id="suite-system-filter" value={system ?? ''} onChange={(e) => setSystem(e.target.value || null)} className="min-h-7 border border-border bg-surface px-1">
+            <option value="">すべて</option>
+            {suite.systems.map((g) => (
+              <option key={g.systemName} value={g.systemName}>{g.systemName} ({g.nodes.length})</option>
+            ))}
+          </select>
+          <Button size="sm" tone="quiet" onClick={onOpenGraph}>依存関係グラフ…</Button>
+        </div>
         <table className="w-full border-collapse">
           <caption className="sr-only">規程・文書の一覧(行を選ぶと右に詳細。ダブルクリックまたはEnterで執筆へ)</caption>
           <thead className="sticky top-0 bg-background text-left text-xs text-muted">
             <tr>
               {['文書名', '系統', '種別', '階層', '状態', '施行日'].map((h) => (
-                <th key={h} scope="col" className="px-3 py-1.5 font-medium border-b border-border whitespace-nowrap">{h}</th>
+                <th key={h} scope="col" className={`px-3 py-1.5 font-medium border-b border-border whitespace-nowrap ${h === '系統' || h === '階層' || h === '種別' ? 'hidden md:table-cell' : ''}`}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -131,9 +141,9 @@ export function SuitePortalView({ activeDoc, allDocs, onSelectDocument, onGoToEd
                   className={`cursor-pointer border-b border-border/60 focus-visible:outline-2 focus-visible:outline-primary ${sel ? 'bg-selected' : 'hover:bg-background'}`}
                 >
                   <td className="px-3 py-1.5 font-medium">{n.doc.meta.title}</td>
-                  <td className="px-3 py-1.5 text-muted">{n.systemName}</td>
-                  <td className="px-3 py-1.5 text-muted whitespace-nowrap">{n.documentCategory}</td>
-                  <td className="px-3 py-1.5 text-muted whitespace-nowrap">{n.hierarchyDepthLabel}</td>
+                  <td className="hidden md:table-cell px-3 py-1.5 text-muted">{n.systemName}</td>
+                  <td className="hidden md:table-cell px-3 py-1.5 text-muted whitespace-nowrap">{n.documentCategory}</td>
+                  <td className="hidden md:table-cell px-3 py-1.5 text-muted whitespace-nowrap">{n.hierarchyDepthLabel}</td>
                   <td className={`px-3 py-1.5 whitespace-nowrap ${n.doc.status === 'under_revision' ? 'text-accent font-medium' : 'text-muted'}`}>{statusLabel(n.doc)}</td>
                   <td className="px-3 py-1.5 text-muted whitespace-nowrap tabular-nums">{n.doc.meta.effectiveDate}</td>
                 </tr>
@@ -144,7 +154,7 @@ export function SuitePortalView({ activeDoc, allDocs, onSelectDocument, onGoToEd
       </section>
 
       {/* 右: 詳細 */}
-      <aside aria-label="選択した文書の詳細" className="w-80 shrink-0 min-h-0 overflow-y-auto bg-surface border-l border-border p-4 space-y-3">
+      <aside aria-label="選択した文書の詳細" className="w-full max-h-[45%] lg:max-h-none lg:w-80 shrink-0 min-h-0 overflow-y-auto bg-surface border-t lg:border-t-0 lg:border-l border-border p-4 space-y-3">
         <div>
           <div className="text-xs text-muted">{activeNode?.systemName} · {activeNode?.documentCategory}</div>
           <h2 className="text-base font-semibold leading-snug mt-0.5">{activeDoc.meta.title}</h2>
